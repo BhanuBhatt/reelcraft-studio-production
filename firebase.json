@@ -1,0 +1,41 @@
+{
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "hosting": {
+    "site": "reelcraftstudio",
+    "public": "dist",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/__pycache__/**",
+      "exports/**",
+      "videos/video2.html",
+      "videos/video3.html",
+      "assets/bacteria.png",
+      "assets/clean_blade.png",
+      "assets/rusty_nail.png",
+      "*.py",
+      "*.bat",
+      "*.md"
+    ],
+    "headers": [
+      {
+        "source": "**/*.@(html|js|css|json)",
+        "headers": [
+          { "key": "Cache-Control", "value": "no-cache, max-age=0" }
+        ]
+      }
+    ],
+    "rewrites": [
+      { "source": "/home", "destination": "/index.html" },
+      { "source": "/studio", "destination": "/index.html" },
+      { "source": "/cutouts", "destination": "/index.html" },
+      { "source": "/templates", "destination": "/index.html" },
+      { "source": "/prompts", "destination": "/index.html" },
+      { "source": "/backup", "destination": "/index.html" },
+      { "source": "/about", "destination": "/index.html" }
+    ]
+  }
+}

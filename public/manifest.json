@@ -1,0 +1,15 @@
+{
+  "name": "ReelCraft Studio",
+  "short_name": "ReelCraft",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090b10",
+  "theme_color": "#090b10",
+  "icons": [
+    {
+      "src": "assets/wasp.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

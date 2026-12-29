@@ -1,0 +1,11 @@
+{
+  "videos": [
+    "Welcome.html",
+    "wasp-journal.html",
+    "template-paste-here.html"
+  ],
+  "assets": [
+    "wasp.png",
+    "magnifier.png"
+  ]
+}

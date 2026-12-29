@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>01 - Field Journal Wasp Demo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../style.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+</head>
+<body class="fj-video">
+  <div id="stage">
+    <div id="camera-rig">
+      <div id="paper-canvas">
+        <div id="paper-grid"></div>
+        <svg id="paper-grain-svg" viewBox="0 0 1080 1920" aria-hidden="true">
+          <filter id="paperGrain">
+            <feTurbulence type="fractalNoise" baseFrequency="0.78" numOctaves="3" stitchTiles="stitch" />
+            <feColorMatrix type="saturate" values="0" />
+          </filter>
+          <rect width="1080" height="1920" filter="url(#paperGrain)" opacity="0.55" />
+        </svg>
+        <div class="margin-rule"></div>
+        <div class="punch-hole top"></div>
+        <div class="punch-hole mid"></div>
+        <div class="punch-hole bot"></div>
+      </div>
+
+      <div id="xray-layer">
+        <div id="xray-grid"></div>
+        <svg id="xray-svg" viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg"></svg>
+      </div>
+
+      <div id="journal-header">
+        <span id="hdr-archive">ARCHIVE // DOC-001</span>
+        <span class="fig-pill" id="hdr-fig">FIG. 1</span>
+        <span id="hdr-scale">SCALE 1:1</span>
+      </div>
+
+      <div class="cut-guide">
+        <span>CUT</span>
+        <span class="dashed"></span>
+        <span>+</span>
+      </div>
+
+      <div id="cutout-stage"></div>
+      <svg id="callout-svg" viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg"></svg>
+
+      <div id="overlays-layer">
+        <div id="headlines-root"></div>
+
+        <div id="terminal-card">
+          <div class="terminal-top">
+            <span id="terminal-prompt">&gt; ANALYZING...</span>
+            <span id="terminal-pct">0%</span>
+          </div>
+          <div class="terminal-track">
+            <div id="terminal-fill"></div>
+          </div>
+        </div>
+
+        <div id="checklist-card">
+          <div class="tape-strip"></div>
+          <div class="checklist-header" id="checklist-title">PROTOCOL</div>
+          <div id="checklist-rows"></div>
+        </div>
+
+        <div id="stamp-badge">CLASSIFIED</div>
+
+        <div id="flip-counter">
+          <span class="flip-label" id="flip-label">COUNT</span>
+          <span class="flip-tile" id="flip-unit">DAY</span>
+          <span class="flip-tile" id="flip-value">01</span>
+        </div>
+
+        <div id="caption-wrap">
+          <div id="caption-pill"></div>
+        </div>
+      </div>
+
+      <svg id="torn-wipe" viewBox="0 0 1200 2000" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <filter id="wipeShadow" x="-15%" y="0%" width="130%" height="100%">
+            <feDropShadow dx="16" dy="0" stdDeviation="20" flood-color="#000000" flood-opacity="0.45" />
+          </filter>
+        </defs>
+        <path
+          d="M 45,0 L 1140,0 L 1165,120 L 1130,250 L 1175,390 L 1125,520 L 1168,660 L 1135,810 L 1172,960 L 1128,1110 L 1170,1260 L 1132,1410 L 1166,1560 L 1135,1710 L 1162,1860 L 1140,2000 L 45,2000 L 20,1850 L 58,1700 L 18,1540 L 60,1390 L 22,1230 L 56,1080 L 15,920 L 58,760 L 20,600 L 55,450 L 18,300 L 55,150 Z"
+          fill="#e6d6b4"
+          stroke="#c9b48a"
+          stroke-width="4"
+          filter="url(#wipeShadow)"
+        />
+      </svg>
+
+      <div id="journal-footer">
+        <span id="ftr-label">FIELD JOURNAL // ARCHIVE</span>
+        <span id="ftr-timecode">TC 00:00:00</span>
+      </div>
+
+      <div id="stage-vignette"></div>
+    </div>
+  </div>
+
+  <script>
+    window.SCENE_CONFIG = {
+      meta: {
+        duration: 16.0,
+        archiveLabel: "ARCHIVE // BIO-042",
+        figBadge: "FIG. 1",
+        scaleLabel: "SCALE 4:1",
+        footerLabel: "FIELD JOURNAL // AMPULEX COMPRESSA"
+      },
+      cutouts: [
+        {
+          id: "wasp",
+          src: "../assets/wasp.png",
+          blend: "cutout",
+          xraySwitch: true,
+          x: 560,
+          y: 960,
+          width: 690,
+          rotation: -7,
+          zIndex: 16,
+          idleFloat: { y: 9, rotation: 1.4, duration: 2.8 },
+          enter: { at: 0.25, from: "bottom", duration: 0.7 },
+          moves: [
+            { at: 4.4, x: 540, y: 910, scale: 1.08, rotation: -2, duration: 1.1 },
+            { at: 8.4, x: 550, y: 890, scale: 1.16, rotation: 0, duration: 0.7 }
+          ],
+          exit: { at: 15.6, to: "fade", duration: 0.4 }
+        },
+        {
+          id: "magnifier",
+          src: "../assets/magnifier.png",
+          blend: "cutout",
+          xraySwitch: false,
+          x: 740,
+          y: 910,
+          width: 490,
+          rotation: 12,
+          zIndex: 19,
+          idleFloat: { y: 6, rotation: -1.2, duration: 2.2 },
+          enter: { at: 1.1, from: "right", duration: 0.65 },
+          moves: [
+            { at: 2.2, x: 430, y: 840, rotation: -6, duration: 1.3, ease: "power2.inOut" },
+            { at: 3.9, x: 820, y: 780, rotation: 18, opacity: 0, duration: 0.55 }
+          ]
+        }
+      ],
+      headlines: [
+        {
+          id: "hl-1",
+          kicker: "CASE FILE // PARASITOID",
+          html: "THIS WASP DOESN'T KILL. IT [[HACKS]] THE {{BRAIN}}.",
+          x: 138,
+          y: 190,
+          at: 0.35,
+          until: 4.15
+        },
+        {
+          id: "hl-2",
+          kicker: "OBSERVATION LOG // PHASE 03",
+          html: "HOST KEPT ALIVE FOR [[16 DAYS]] AS A {{ZOMBIE}}.",
+          x: 138,
+          y: 190,
+          at: 12.35,
+          until: 15.7
+        }
+      ],
+      callouts: [
+        {
+          id: "c-head",
+          targetX: 400,
+          targetY: 790,
+          elbowX: 290,
+          elbowY: 615,
+          labelX: 165,
+          labelY: 615,
+          label: "FIG 1A // TARGET",
+          sub: "CEREBRAL GANGLION",
+          at: 1.65,
+          until: 4.2
+        }
+      ],
+      terminal: {
+        at: 4.45,
+        until: 8.2,
+        x: 146,
+        y: 1300,
+        prompt: "> HACKING BRAIN...",
+        targetPercent: 100,
+        fillDuration: 2.3
+      },
+      checklist: {
+        at: 4.85,
+        until: 8.25,
+        x: 395,
+        y: 235,
+        rotation: 2.2,
+        title: "EXECUTION PROTOCOL",
+        items: [
+          { text: "KILL IT?", mark: "cross", at: 5.35 },
+          { text: "CARRY IT?", mark: "cross", at: 5.95 },
+          { text: "CONTROL IT", mark: "check", at: 6.55 }
+        ]
+      },
+      xray: {
+        at: 8.45,
+        until: 12.15,
+        targetX: 410,
+        targetY: 760,
+        gateLabel: "ESCAPE SIGNAL // BLOCKED",
+        targetLabel: "NEURAL LOCK ENGAGED"
+      },
+      stamps: [
+        { text: "ZOMBIFIED", x: 240, y: 1110, rotation: -11, at: 7.05, until: 8.25 },
+        { text: "LOCKED IN", x: 250, y: 1140, rotation: -8, at: 10.85, until: 12.15 }
+      ],
+      flipCounter: {
+        at: 12.55,
+        until: 15.75,
+        x: 265,
+        y: 485,
+        label: "HOST SURVIVAL",
+        unit: "DAY",
+        values: ["01", "03", "07", "12", "16"],
+        stepDuration: 0.44
+      },
+      wipes: [
+        { at: 4.15, duration: 0.55 },
+        { at: 12.1, duration: 0.55 }
+      ],
+      captions: [
+        { at: 0.3, until: 2.3, text: "ONE PRECISION STING TO THE NERVE CENTER." },
+        { at: 2.45, until: 4.15, text: "NO PARALYSIS. JUST TARGETED VENOM." },
+        { at: 4.5, until: 8.2, text: "IT DOESN'T KILL THE HOST — IT HIJACKS IT." },
+        { at: 8.5, until: 12.1, text: "ALL ESCAPE REFLEXES ARE BLOCKED." },
+        { at: 12.35, until: 15.75, text: "KEPT ALIVE FOR 16 DAYS AS A ZOMBIE HOST." }
+      ]
+    };
+  </script>
+  <script src="../engine.js"></script>
+</body>
+</html>

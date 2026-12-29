@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tetanus Myth vs Reality</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../style.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+</head>
+<body class="fj-video">
+  <div id="stage">
+    <div id="camera-rig">
+      <div id="paper-canvas">
+        <div id="paper-grid"></div>
+        <svg id="paper-grain-svg" viewBox="0 0 1080 1920" aria-hidden="true">
+          <filter id="paperGrain">
+            <feTurbulence type="fractalNoise" baseFrequency="0.78" numOctaves="3" stitchTiles="stitch" />
+            <feColorMatrix type="saturate" values="0" />
+          </filter>
+          <rect width="1080" height="1920" filter="url(#paperGrain)" opacity="0.55" />
+        </svg>
+        <div class="margin-rule"></div>
+        <div class="punch-hole top"></div>
+        <div class="punch-hole mid"></div>
+        <div class="punch-hole bot"></div>
+      </div>
+
+      <div id="xray-layer">
+        <div id="xray-grid"></div>
+        <svg id="xray-svg" viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg"></svg>
+      </div>
+
+      <div id="journal-header">
+        <span id="hdr-archive">ARCHIVE // MED-109</span>
+        <span class="fig-pill" id="hdr-fig">FIG. 1</span>
+        <span id="hdr-scale">SCALE 10:1</span>
+      </div>
+
+      <div class="cut-guide">
+        <span>CUT</span>
+        <span class="dashed"></span>
+        <span>+</span>
+      </div>
+
+      <div id="cutout-stage"></div>
+      <svg id="callout-svg" viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg"></svg>
+
+      <div id="overlays-layer">
+        <div id="headlines-root"></div>
+
+        <div id="terminal-card">
+          <div class="terminal-top">
+            <span id="terminal-prompt">&gt; ANALYZING...</span>
+            <span id="terminal-pct">0%</span>
+          </div>
+          <div class="terminal-track">
+            <div id="terminal-fill"></div>
+          </div>
+        </div>
+
+        <div id="checklist-card">
+          <div class="tape-strip"></div>
+          <div class="checklist-header" id="checklist-title">PROTOCOL</div>
+          <div id="checklist-rows"></div>
+        </div>
+
+        <div id="stamp-badge">CLASSIFIED</div>
+
+        <div id="flip-counter">
+          <span class="flip-label" id="flip-label">COUNT</span>
+          <span class="flip-tile" id="flip-unit">YRS</span>
+          <span class="flip-tile" id="flip-value">01</span>
+        </div>
+
+        <div id="caption-wrap">
+          <div id="caption-pill"></div>
+        </div>
+      </div>
+
+      <svg id="torn-wipe" viewBox="0 0 1200 2000" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <filter id="wipeShadow" x="-15%" y="0%" width="130%" height="100%">
+            <feDropShadow dx="16" dy="0" stdDeviation="20" flood-color="#000000" flood-opacity="0.45" />
+          </filter>
+        </defs>
+        <path
+          d="M 45,0 L 1140,0 L 1165,120 L 1130,250 L 1175,390 L 1125,520 L 1168,660 L 1135,810 L 1172,960 L 1128,1110 L 1170,1260 L 1132,1410 L 1166,1560 L 1135,1710 L 1162,1860 L 1140,2000 L 45,2000 L 20,1850 L 58,1700 L 18,1540 L 60,1390 L 22,1230 L 56,1080 L 15,920 L 58,760 L 20,600 L 55,450 L 18,300 L 55,150 Z"
+          fill="#e6d6b4"
+          stroke="#c9b48a"
+          stroke-width="4"
+          filter="url(#wipeShadow)"
+        />
+      </svg>
+
+      <div id="journal-footer">
+        <span id="ftr-label">FIELD JOURNAL // CLOSTRIDIUM TETANI</span>
+        <span id="ftr-timecode">TC 00:00:00</span>
+      </div>
+
+      <div id="stage-vignette"></div>
+    </div>
+  </div>
+
+  <script>
+    window.SCENE_CONFIG = {
+      meta: {
+        duration: 48.0,
+        archiveLabel: "ARCHIVE // MED-109",
+        figBadge: "FIG. 1",
+        scaleLabel: "SCALE 10:1",
+        footerLabel: "FIELD JOURNAL // CLOSTRIDIUM TETANI"
+      },
+      cutouts: [
+        {
+          id: "rusty-nail",
+          src: "../assets/rusty_nail.png",
+          blend: "cutout",
+          xraySwitch: false,
+          x: 550,
+          y: 940,
+          width: 660,
+          rotation: -14,
+          zIndex: 16,
+          idleFloat: { y: 8, rotation: 1.5, duration: 2.6 },
+          enter: { at: 0.3, from: "bottom", duration: 0.7 },
+          moves: [
+            { at: 6.2, x: 540, y: 920, scale: 1.08, rotation: -6, duration: 0.9 }
+          ],
+          exit: { at: 11.2, to: "left", duration: 0.45 }
+        },
+        {
+          id: "bacteria",
+          src: "../assets/bacteria.png",
+          blend: "cutout",
+          xraySwitch: true,
+          x: 540,
+          y: 1080,
+          width: 620,
+          rotation: 8,
+          zIndex: 17,
+          idleFloat: { y: 10, rotation: -1.6, duration: 2.4 },
+          enter: { at: 11.8, from: "pop", duration: 0.65 },
+          moves: [
+            { at: 24.6, x: 540, y: 840, scale: 1.06, rotation: 0, duration: 0.8 },
+            { at: 30.6, x: 540, y: 860, scale: 1.15, rotation: 4, duration: 0.7 }
+          ],
+          exit: { at: 37.9, to: "fade", duration: 0.4 }
+        },
+        {
+          id: "clean-blade",
+          src: "../assets/clean_blade.png",
+          blend: "cutout",
+          xraySwitch: false,
+          x: 540,
+          y: 1050,
+          width: 680,
+          rotation: -10,
+          zIndex: 18,
+          idleFloat: { y: 7, rotation: 1.2, duration: 2.5 },
+          enter: { at: 38.5, from: "right", duration: 0.65 },
+          moves: [
+            { at: 43.0, x: 540, y: 1030, scale: 1.06, rotation: -4, duration: 0.8 }
+          ],
+          exit: { at: 47.6, to: "fade", duration: 0.4 }
+        }
+      ],
+      headlines: [
+        {
+          id: "hl-1",
+          kicker: "CASE FILE // MYTH VS REALITY",
+          html: "DOES [[RUST]] REALLY CAUSE {{TETANUS}}?",
+          x: 138,
+          y: 190,
+          at: 0.4,
+          until: 11.15
+        },
+        {
+          id: "hl-2",
+          kicker: "PATHOLOGY LOG // SOURCE",
+          html: "THE REAL CULPRIT: [[SOIL]] {{BACTERIA}}.",
+          x: 138,
+          y: 190,
+          at: 11.9,
+          until: 24.2
+        },
+        {
+          id: "hl-3",
+          kicker: "FINAL VERDICT // DEEP WOUNDS",
+          html: "EVEN A [[CLEAN BLADE]] + {{DIRT}} = RISK.",
+          x: 138,
+          y: 190,
+          at: 38.6,
+          until: 47.6
+        }
+      ],
+      callouts: [
+        {
+          id: "c-rust",
+          targetX: 470,
+          targetY: 880,
+          elbowX: 310,
+          elbowY: 710,
+          labelX: 165,
+          labelY: 710,
+          label: "FIG 1A // IRON OXIDE",
+          sub: "DOES NOT CAUSE TETANUS",
+          at: 2.2,
+          until: 6.4
+        }
+      ],
+      checklist: {
+        at: 13.8,
+        until: 24.1,
+        x: 365,
+        y: 390,
+        rotation: 1.8,
+        title: "WHERE IT ACTUALLY LIVES",
+        items: [
+          { text: "IRON RUST?", mark: "cross", at: 15.0 },
+          { text: "SOIL & DUST", mark: "check", at: 17.4 },
+          { text: "DEEP CREVICES", mark: "check", at: 20.2 }
+        ]
+      },
+      terminal: {
+        at: 24.8,
+        until: 30.4,
+        x: 146,
+        y: 1290,
+        prompt: "> RELEASING TETANOSPASMIN...",
+        targetPercent: 100,
+        fillDuration: 3.4
+      },
+      xray: {
+        at: 30.6,
+        until: 37.8,
+        targetX: 540,
+        targetY: 820,
+        gateLabel: "MUSCLE RELAX SIGNAL // BLOCKED",
+        targetLabel: "NEUROTOXIN LOCK ENGAGED"
+      },
+      stamps: [
+        { text: "MYTH BUSTED", x: 235, y: 1160, rotation: -10, at: 7.2, until: 11.15 },
+        { text: "LOCKJAW", x: 265, y: 1140, rotation: -8, at: 34.0, until: 37.8 }
+      ],
+      flipCounter: {
+        at: 41.2,
+        until: 47.6,
+        x: 265,
+        y: 460,
+        label: "BOOSTER VALIDITY",
+        unit: "YRS",
+        values: ["01", "03", "05", "08", "10"],
+        stepDuration: 0.65
+      },
+      wipes: [
+        { at: 11.25, duration: 0.55 },
+        { at: 24.25, duration: 0.55 },
+        { at: 37.95, duration: 0.55 }
+      ],
+      captions: [
+        { at: 0.3, until: 5.5, text: "WE ALWAYS BLAME RUSTY IRON FOR TETANUS." },
+        { at: 5.8, until: 11.1, text: "TRUTH: RUST ITSELF NEVER CAUSES TETANUS." },
+        { at: 11.9, until: 18.0, text: "CLOSTRIDIUM TETANI LIVES IN SOIL, DUST & MANURE." },
+        { at: 18.3, until: 24.1, text: "RUST JUST CREATES ROUGH POCKETS FOR BACTERIA TO HIDE." },
+        { at: 24.8, until: 30.4, text: "IN DEEP OXYGEN-FREE WOUNDS, IT RELEASES NEUROTOXIN." },
+        { at: 30.6, until: 37.8, text: "IT BLOCKS RELAXATION SIGNALS — CAUSING LOCKJAW." },
+        { at: 38.6, until: 43.2, text: "EVEN A SHINY NEW BLADE WITH DIRT CARRIES THE SAME RISK." },
+        { at: 43.5, until: 47.6, text: "RUST IS JUST A COVER — DIRT + DEEP WOUNDS ARE THE REAL THREAT." }
+      ]
+    };
+  </script>
+  <script src="../engine.js"></script>
+</body>
+</html>

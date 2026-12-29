@@ -1,0 +1,28 @@
+# Dependencies & build output
+node_modules/
+dist/
+
+# Firebase cache
+.firebase/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Local renders & exported videos
+exports/
+*.mp4
+*.webm
+
+# Secrets & environment files
+.env
+.env.*
+*.local
+
+# Third-party downloaded reference pack
+MeanWhile Skill/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.log

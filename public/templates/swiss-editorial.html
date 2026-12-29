@@ -1,0 +1,1413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Swiss Editorial Kinetic Type — ReelCraft Studio Template</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600;700&family=Inter:wght@500;700;800;900&family=Newsreader:ital,opsz,wght@0,6..72,600;1,6..72,500;1,6..72,700&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <style>
+    :root {
+      --paper: #f4f1ea;
+      --paper-card: #fbf9f5;
+      --ink: #141311;
+      --ink-soft: #24221e;
+      --muted: #6c675e;
+      --rule: rgba(20, 19, 17, 0.14);
+      --clay: #d95d39;
+      --clay-soft: #f6dfd6;
+      --ochre: #f2c94c;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html, body {
+      width: 1080px;
+      height: 1920px;
+      background: var(--paper);
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      text-rendering: geometricPrecision;
+    }
+
+    #stage {
+      width: 1080px;
+      height: 1920px;
+      position: relative;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 85% 12%, rgba(217, 93, 57, 0.08) 0%, transparent 45%),
+        radial-gradient(circle at 12% 82%, rgba(242, 201, 76, 0.09) 0%, transparent 48%),
+        var(--paper);
+      contain: layout paint style;
+    }
+
+    #swiss-grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(to right, rgba(20, 19, 17, 0.045) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(20, 19, 17, 0.045) 1px, transparent 1px);
+      background-size: 90px 90px;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* Editorial Top Masthead (Safe top >= 110px) */
+    #masthead {
+      position: absolute;
+      top: 112px;
+      left: 68px;
+      right: 68px;
+      z-index: 30;
+    }
+
+    .masthead-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 18px;
+      border-bottom: 2.5px solid var(--ink);
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 21px;
+      font-weight: 600;
+      letter-spacing: 1.6px;
+      text-transform: uppercase;
+    }
+
+    .masthead-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .index-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--clay);
+      display: inline-block;
+    }
+
+    .masthead-right {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      color: var(--muted);
+    }
+
+    #act-indicator {
+      background: var(--ink);
+      color: var(--paper);
+      padding: 5px 14px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 19px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .progress-rail {
+      width: 100%;
+      height: 5px;
+      background: rgba(20, 19, 17, 0.1);
+      overflow: hidden;
+    }
+
+    #top-progress-fill {
+      width: 100%;
+      height: 100%;
+      background: var(--clay);
+      transform-origin: left center;
+      transform: scaleX(0.02) translateZ(0);
+      will-change: transform;
+    }
+
+    #camera-rig {
+      position: absolute;
+      inset: 0;
+      transform-origin: 50% 48%;
+      will-change: transform;
+      backface-visibility: hidden;
+      transform: translate3d(0, 0, 0) rotate(0.01deg);
+      z-index: 10;
+    }
+
+    .act {
+      position: absolute;
+      top: 202px;
+      left: 68px;
+      right: 68px;
+      bottom: 316px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      will-change: transform, opacity;
+      backface-visibility: hidden;
+    }
+
+    #act-2, #act-3, #act-4 {
+      opacity: 0;
+      visibility: hidden;
+    }
+
+    .swiss-headline,
+    .eyebrow-row,
+    .split-card,
+    .tier-col,
+    .mech-card,
+    .cap-line,
+    .slide-pill-bg,
+    #a1-insight-strip,
+    #a2-shift-card,
+    #a3-anchor-card,
+    #a4-panel,
+    #a4-pill-bg,
+    #a4-pill-txt {
+      will-change: transform, opacity;
+      backface-visibility: hidden;
+      transform: translateZ(0);
+    }
+
+    .eyebrow-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+
+    .eyebrow-pill {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 1.8px;
+      text-transform: uppercase;
+      padding: 8px 18px;
+      border-radius: 999px;
+      border: 2px solid var(--ink);
+      background: var(--paper-card);
+      color: var(--ink);
+    }
+
+    .eyebrow-pill.clay {
+      background: var(--clay);
+      border-color: var(--clay);
+      color: var(--paper);
+    }
+
+    .eyebrow-pill.ink {
+      background: var(--ink);
+      border-color: var(--ink);
+      color: var(--paper);
+    }
+
+    .eyebrow-note {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 20px;
+      color: var(--muted);
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    /* Generous line-height prevents sliding highlight pills from overlapping adjacent lines */
+    .swiss-headline {
+      font-size: 78px;
+      font-weight: 900;
+      line-height: 1.16;
+      letter-spacing: -2.8px;
+      color: var(--ink);
+      margin-bottom: 30px;
+    }
+
+    .serif-accent {
+      font-family: 'Newsreader', Georgia, serif;
+      font-style: italic;
+      font-weight: 600;
+      letter-spacing: -1.5px;
+      font-size: 1.06em;
+    }
+
+    .slide-pill {
+      position: relative;
+      display: inline-block;
+      padding: 0 18px 4px;
+      margin: 0 2px;
+      z-index: 1;
+      white-space: nowrap;
+      vertical-align: baseline;
+    }
+
+    .slide-pill-bg {
+      position: absolute;
+      inset: 2px 0 0 0;
+      border-radius: 16px;
+      transform-origin: left center;
+      transform: scaleX(0) translateZ(0);
+      z-index: -1;
+    }
+
+    .slide-pill.clay .slide-pill-bg { background: var(--clay); }
+    .slide-pill.clay .slide-pill-txt { color: var(--paper); }
+
+    .slide-pill.ochre .slide-pill-bg { background: var(--ochre); }
+    .slide-pill.ochre .slide-pill-txt { color: var(--ink); }
+
+    .slide-pill.ink .slide-pill-bg { background: var(--ink); }
+    .slide-pill.ink .slide-pill-txt { color: var(--paper); }
+
+    /* ================= ACT 1: SPLIT COMPARISON CARDS ================= */
+    #a1-split-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      margin-bottom: 24px;
+    }
+
+    .split-card {
+      border-radius: 30px;
+      padding: 34px 32px 32px;
+      border: 2.5px solid var(--ink);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 530px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .split-card.light {
+      background: var(--paper-card);
+      color: var(--ink);
+      box-shadow: 0 18px 40px rgba(20, 19, 17, 0.08);
+    }
+
+    .split-card.dark {
+      background: var(--ink);
+      color: var(--paper);
+      box-shadow: 0 24px 48px rgba(20, 19, 17, 0.22);
+    }
+
+    .card-index-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      padding-bottom: 18px;
+      border-bottom: 1.5px solid currentColor;
+      opacity: 0.85;
+    }
+
+    .card-visual {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 165px;
+      margin: 14px 0;
+    }
+
+    .card-tier {
+      font-size: 30px;
+      font-weight: 800;
+      letter-spacing: -0.6px;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    .card-price {
+      font-size: 70px;
+      font-weight: 900;
+      letter-spacing: -3px;
+      line-height: 1;
+      margin-bottom: 22px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .card-share-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 20px;
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+
+    .card-share-pct {
+      font-size: 32px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .share-track {
+      width: 100%;
+      height: 14px;
+      border-radius: 99px;
+      background: rgba(128, 128, 128, 0.22);
+      overflow: hidden;
+    }
+
+    .share-fill {
+      width: 100%;
+      height: 100%;
+      border-radius: 99px;
+      transform-origin: left center;
+      transform: scaleX(0.1) translateZ(0);
+      will-change: transform;
+    }
+
+    #a1-insight-strip {
+      background: var(--paper-card);
+      border: 2.5px solid var(--ink);
+      border-radius: 24px;
+      padding: 26px 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 22px;
+    }
+
+    .strip-badge {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 20px;
+      font-weight: 700;
+      background: var(--ochre);
+      color: var(--ink);
+      padding: 10px 18px;
+      border-radius: 12px;
+      white-space: nowrap;
+    }
+
+    #a1-strip-text {
+      font-size: 28px;
+      font-weight: 700;
+      line-height: 1.25;
+      letter-spacing: -0.4px;
+    }
+
+    /* ================= ACT 2: THE DECOY 3-TIER MATRIX ================= */
+    #a2-matrix {
+      display: grid;
+      grid-template-columns: 1fr 1.08fr 1.08fr;
+      gap: 18px;
+      margin-bottom: 24px;
+      align-items: stretch;
+    }
+
+    .tier-col {
+      border-radius: 26px;
+      padding: 26px 22px;
+      border: 2.5px solid var(--ink);
+      background: var(--paper-card);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 410px;
+      position: relative;
+    }
+
+    .tier-col.decoy {
+      background: var(--clay-soft);
+      border-color: var(--clay);
+      border-width: 3.5px;
+      box-shadow: 0 22px 44px rgba(217, 93, 57, 0.18);
+    }
+
+    .tier-col.winner {
+      background: var(--ink);
+      color: var(--paper);
+      border-color: var(--ink);
+      box-shadow: 0 24px 50px rgba(20, 19, 17, 0.25);
+    }
+
+    .tier-tag {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      padding: 6px 13px;
+      border-radius: 999px;
+      align-self: flex-start;
+      text-transform: uppercase;
+      margin-bottom: 16px;
+    }
+
+    .tier-tag.neutral { background: rgba(20, 19, 17, 0.08); color: var(--muted); }
+    .tier-tag.decoy-t { background: var(--clay); color: var(--paper); }
+    .tier-tag.win-t { background: var(--ochre); color: var(--ink); }
+
+    .tier-name {
+      font-size: 27px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      margin-bottom: 6px;
+    }
+
+    .tier-price {
+      font-size: 54px;
+      font-weight: 900;
+      letter-spacing: -2.2px;
+      line-height: 1;
+      margin-bottom: 14px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .tier-note {
+      font-size: 21px;
+      line-height: 1.32;
+      opacity: 0.84;
+      font-weight: 500;
+      margin-bottom: 18px;
+    }
+
+    .tier-foot {
+      padding-top: 14px;
+      border-top: 1.5px solid rgba(128, 128, 128, 0.28);
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 21px;
+      font-weight: 700;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    #a2-shift-card {
+      background: var(--paper-card);
+      border: 2.5px solid var(--ink);
+      border-radius: 26px;
+      padding: 26px 32px;
+    }
+
+    .shift-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    #a2-shift-label {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: 1.2px;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    .shift-counter-wrap {
+      display: flex;
+      align-items: baseline;
+      gap: 14px;
+      flex-shrink: 0;
+    }
+
+    #a2-shift-from {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 28px;
+      font-weight: 700;
+      color: var(--muted);
+      text-decoration: line-through;
+    }
+
+    #a2-shift-num {
+      font-size: 56px;
+      font-weight: 900;
+      letter-spacing: -2px;
+      line-height: 1;
+      color: var(--clay);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .shift-track {
+      width: 100%;
+      height: 22px;
+      border-radius: 99px;
+      background: rgba(20, 19, 17, 0.09);
+      overflow: hidden;
+      margin-bottom: 16px;
+    }
+
+    #a2-shift-fill {
+      width: 100%;
+      height: 100%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, var(--ink) 0%, var(--clay) 100%);
+      transform-origin: left center;
+      transform: scaleX(0.35) translateZ(0);
+      will-change: transform;
+    }
+
+    #a2-shift-sub {
+      font-size: 24px;
+      font-weight: 600;
+      line-height: 1.3;
+      color: var(--ink);
+    }
+
+    /* ================= ACT 3: COGNITIVE MECHANISM SPLIT ================= */
+    #a3-anchor-card {
+      background: var(--ink);
+      color: var(--paper);
+      border-radius: 30px;
+      padding: 34px 38px 32px;
+      margin-bottom: 24px;
+      box-shadow: 0 24px 54px rgba(20, 19, 17, 0.22);
+    }
+
+    .anchor-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 20px;
+      letter-spacing: 1.5px;
+      color: #aba59b;
+      margin-bottom: 20px;
+      text-transform: uppercase;
+    }
+
+    #a3-delta-pill {
+      background: var(--clay);
+      color: var(--paper);
+      padding: 8px 18px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 20px;
+    }
+
+    #a3-diagram-svg {
+      width: 100%;
+      height: 270px;
+      display: block;
+    }
+
+    #a3-split-cards {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 22px;
+    }
+
+    .mech-card {
+      background: var(--paper-card);
+      border: 2.5px solid var(--ink);
+      border-radius: 26px;
+      padding: 30px 28px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 300px;
+    }
+
+    .mech-card.accent {
+      background: var(--ochre);
+      border-color: var(--ink);
+    }
+
+    .mech-num {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      margin-bottom: 14px;
+      opacity: 0.72;
+    }
+
+    .mech-big {
+      font-size: 64px;
+      font-weight: 900;
+      letter-spacing: -2.6px;
+      line-height: 1;
+      margin-bottom: 14px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mech-title {
+      font-size: 27px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      margin-bottom: 8px;
+    }
+
+    .mech-desc {
+      font-size: 22px;
+      line-height: 1.35;
+      color: var(--ink-soft);
+      font-weight: 500;
+    }
+
+    /* ================= ACT 4: SWISS EDITORIAL FINALE ================= */
+    #act-4 {
+      justify-content: center;
+    }
+
+    #a4-panel {
+      background: var(--ink);
+      color: var(--paper);
+      border-radius: 36px;
+      padding: 62px 54px 54px;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 32px 72px rgba(20, 19, 17, 0.28);
+    }
+
+    #a4-top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 24px;
+      margin-bottom: 38px;
+      border-bottom: 1.5px solid rgba(244, 241, 234, 0.2);
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 21px;
+      letter-spacing: 2px;
+      color: #b7b1a6;
+      text-transform: uppercase;
+    }
+
+    #a4-line-1 {
+      font-size: 64px;
+      font-weight: 900;
+      line-height: 1.08;
+      letter-spacing: -2.4px;
+      margin-bottom: 24px;
+      color: var(--paper);
+    }
+
+    #a4-pill-wrap {
+      display: inline-block;
+      margin-bottom: 32px;
+    }
+
+    #a4-big-pill {
+      position: relative;
+      display: inline-block;
+      padding: 18px 34px 22px;
+      z-index: 1;
+    }
+
+    #a4-pill-bg {
+      position: absolute;
+      inset: 0;
+      background: var(--clay);
+      border-radius: 22px;
+      transform-origin: left center;
+      transform: scaleX(0) translateZ(0);
+      z-index: -1;
+    }
+
+    #a4-pill-txt {
+      display: inline-block;
+      color: var(--paper);
+      font-size: 72px;
+      font-weight: 900;
+      line-height: 1.04;
+      letter-spacing: -2.6px;
+    }
+
+    #a4-body {
+      font-family: 'Newsreader', Georgia, serif;
+      font-style: italic;
+      font-size: 37px;
+      line-height: 1.35;
+      color: #e4dfd4;
+      margin-bottom: 42px;
+    }
+
+    #a4-kpis {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+      padding-top: 32px;
+      border-top: 1.5px solid rgba(244, 241, 234, 0.2);
+      margin-bottom: 36px;
+    }
+
+    .a4-kpi-val {
+      font-size: 48px;
+      font-weight: 900;
+      letter-spacing: -1.8px;
+      color: var(--ochre);
+      margin-bottom: 6px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .a4-kpi-lbl {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 18px;
+      color: #aba59b;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    #a4-seal-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    #a4-seal {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      padding: 14px 26px;
+      border-radius: 999px;
+      text-transform: uppercase;
+    }
+
+    #a4-handle {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 21px;
+      color: #8f897f;
+      letter-spacing: 1.5px;
+    }
+
+    /* Persistent Bottom Editorial Caption Bar */
+    #caption-dock {
+      position: absolute;
+      left: 68px;
+      right: 68px;
+      bottom: 164px;
+      height: 108px;
+      background: var(--paper-card);
+      border: 2.5px solid var(--ink);
+      border-radius: 22px;
+      box-shadow: 0 14px 30px rgba(20, 19, 17, 0.1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 36px;
+      z-index: 35;
+      overflow: hidden;
+    }
+
+    .cap-line {
+      position: absolute;
+      width: calc(100% - 72px);
+      text-align: center;
+      font-size: 30px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      color: var(--ink);
+      opacity: 0;
+      visibility: hidden;
+    }
+
+    .cap-line.init-visible {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    #colophon {
+      position: absolute;
+      left: 68px;
+      right: 68px;
+      bottom: 112px;
+      display: flex;
+      justify-content: space-between;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--muted);
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      z-index: 30;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <div id="swiss-grid"></div>
+
+    <header id="masthead">
+      <div class="masthead-row">
+        <div class="masthead-left">
+          <span class="index-dot"></span>
+          <span id="mh-issue"></span>
+        </div>
+        <div class="masthead-right">
+          <span id="mh-series"></span>
+          <span id="act-indicator">01 / 04</span>
+        </div>
+      </div>
+      <div class="progress-rail">
+        <div id="top-progress-fill"></div>
+      </div>
+    </header>
+
+    <main id="camera-rig">
+      <!-- ACT 1 -->
+      <section class="act" id="act-1">
+        <div class="eyebrow-row">
+          <span class="eyebrow-pill clay" id="a1-eyebrow"></span>
+          <span class="eyebrow-note" id="a1-note"></span>
+        </div>
+
+        <h1 class="swiss-headline" id="a1-headline"></h1>
+
+        <div id="a1-split-grid">
+          <div class="split-card light" id="a1-card-left">
+            <div class="card-index-row">
+              <span id="a1-c1-idx"></span>
+              <span id="a1-c1-tag"></span>
+            </div>
+            <div class="card-visual">
+              <svg width="130" height="145" viewBox="0 0 130 145" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <circle cx="48" cy="48" r="18" fill="#f2c94c" stroke="#141311" stroke-width="3.5" />
+                <circle cx="76" cy="44" r="20" fill="#fbf9f5" stroke="#141311" stroke-width="3.5" />
+                <circle cx="62" cy="36" r="16" fill="#f2c94c" stroke="#141311" stroke-width="3.5" />
+                <path d="M28 56 H102 L91 134 H39 L28 56 Z" fill="#fbf9f5" stroke="#141311" stroke-width="4" stroke-linejoin="round" />
+                <line x1="48" y1="56" x2="53" y2="134" stroke="#d95d39" stroke-width="6" />
+                <line x1="82" y1="56" x2="77" y2="134" stroke="#d95d39" stroke-width="6" />
+              </svg>
+            </div>
+            <div>
+              <div class="card-tier" id="a1-c1-tier"></div>
+              <div class="card-price" id="a1-c1-price"></div>
+              <div class="card-share-row">
+                <span>BUYER SHARE</span>
+                <span class="card-share-pct" id="a1-c1-pct">0%</span>
+              </div>
+              <div class="share-track">
+                <div class="share-fill" id="a1-c1-bar" style="background: var(--ink);"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="split-card dark" id="a1-card-right">
+            <div class="card-index-row">
+              <span id="a1-c2-idx"></span>
+              <span id="a1-c2-tag" style="color: var(--ochre);"></span>
+            </div>
+            <div class="card-visual">
+              <svg width="150" height="165" viewBox="0 0 150 165" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <circle cx="46" cy="42" r="20" fill="#f2c94c" stroke="#f4f1ea" stroke-width="3.5" />
+                <circle cx="75" cy="32" r="22" fill="#d95d39" stroke="#f4f1ea" stroke-width="3.5" />
+                <circle cx="104" cy="44" r="19" fill="#f2c94c" stroke="#f4f1ea" stroke-width="3.5" />
+                <path d="M24 54 H126 L112 154 H38 L24 54 Z" fill="#24221e" stroke="#f4f1ea" stroke-width="4" stroke-linejoin="round" />
+                <line x1="52" y1="54" x2="58" y2="154" stroke="#f2c94c" stroke-width="7" />
+                <line x1="98" y1="54" x2="92" y2="154" stroke="#f2c94c" stroke-width="7" />
+              </svg>
+            </div>
+            <div>
+              <div class="card-tier" id="a1-c2-tier"></div>
+              <div class="card-price" id="a1-c2-price" style="color: var(--ochre);"></div>
+              <div class="card-share-row">
+                <span>BUYER SHARE</span>
+                <span class="card-share-pct" id="a1-c2-pct" style="color: var(--ochre);">0%</span>
+              </div>
+              <div class="share-track" style="background: rgba(255,255,255,0.16);">
+                <div class="share-fill" id="a1-c2-bar" style="background: var(--ochre);"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="a1-insight-strip">
+          <span class="strip-badge" id="a1-strip-badge"></span>
+          <span id="a1-strip-text"></span>
+        </div>
+      </section>
+
+      <!-- ACT 2 -->
+      <section class="act" id="act-2">
+        <div class="eyebrow-row">
+          <span class="eyebrow-pill ink" id="a2-eyebrow"></span>
+          <span class="eyebrow-note" id="a2-note"></span>
+        </div>
+
+        <h2 class="swiss-headline" id="a2-headline"></h2>
+
+        <div id="a2-matrix"></div>
+
+        <div id="a2-shift-card">
+          <div class="shift-top">
+            <span id="a2-shift-label"></span>
+            <div class="shift-counter-wrap">
+              <span id="a2-shift-from"></span>
+              <span id="a2-shift-num">35%</span>
+            </div>
+          </div>
+          <div class="shift-track">
+            <div id="a2-shift-fill"></div>
+          </div>
+          <div id="a2-shift-sub"></div>
+        </div>
+      </section>
+
+      <!-- ACT 3 -->
+      <section class="act" id="act-3">
+        <div class="eyebrow-row">
+          <span class="eyebrow-pill" id="a3-eyebrow"></span>
+          <span class="eyebrow-note" id="a3-note"></span>
+        </div>
+
+        <h2 class="swiss-headline" id="a3-headline"></h2>
+
+        <div id="a3-anchor-card">
+          <div class="anchor-header">
+            <span id="a3-diagram-label"></span>
+            <span id="a3-delta-pill"></span>
+          </div>
+          <svg id="a3-diagram-svg" viewBox="0 0 860 270" xmlns="http://www.w3.org/2000/svg">
+            <line x1="40" y1="195" x2="820" y2="195" stroke="rgba(244,241,234,0.22)" stroke-width="3" />
+            <circle cx="110" cy="195" r="14" fill="#6c675e" stroke="#f4f1ea" stroke-width="3" />
+            <text id="svg-small-lbl" x="110" y="242" text-anchor="middle" fill="#aba59b" font-family="IBM Plex Mono" font-size="22" font-weight="700">$3.00 SMALL</text>
+
+            <line x1="128" y1="195" x2="620" y2="195" stroke="rgba(244,241,234,0.3)" stroke-width="3" stroke-dasharray="8 8" />
+            <text id="svg-gap-lbl" x="375" y="176" text-anchor="middle" fill="#8f897f" font-family="IBM Plex Mono" font-size="19">IGNORED GAP (+$3.50)</text>
+
+            <g id="a3-decoy-node">
+              <circle cx="640" cy="195" r="18" fill="#d95d39" stroke="#f4f1ea" stroke-width="4" />
+              <text id="svg-decoy-lbl" x="640" y="242" text-anchor="middle" fill="#d95d39" font-family="IBM Plex Mono" font-size="22" font-weight="700">$6.50 DECOY</text>
+            </g>
+
+            <g id="a3-target-node">
+              <circle cx="775" cy="195" r="22" fill="#f2c94c" stroke="#ffffff" stroke-width="4" />
+              <text id="svg-large-lbl" x="775" y="242" text-anchor="middle" fill="#f2c94c" font-family="IBM Plex Mono" font-size="22" font-weight="700">$7.00 LARGE</text>
+            </g>
+
+            <path id="a3-jump-arc" pathLength="100" d="M 640 165 C 655 55, 760 55, 775 162"
+                  fill="none" stroke="#f2c94c" stroke-width="7" stroke-linecap="round"
+                  stroke-dasharray="100" stroke-dashoffset="100" />
+            <g id="a3-arc-badge" transform="translate(708, 44)">
+              <rect x="-120" y="-26" width="240" height="50" rx="25" fill="#f2c94c" />
+              <text id="svg-jump-lbl" x="0" y="7" text-anchor="middle" fill="#141311" font-family="IBM Plex Mono" font-size="22" font-weight="700">ONLY +$0.50!</text>
+            </g>
+
+            <g id="a3-brain-callout">
+              <rect x="40" y="24" width="445" height="96" rx="18" fill="rgba(244,241,234,0.06)" stroke="rgba(244,241,234,0.18)" stroke-width="2" />
+              <text id="svg-callout-kicker" x="66" y="64" fill="#f2c94c" font-family="IBM Plex Mono" font-size="20" font-weight="700">BRAIN SHORTCUT // ANCHORING</text>
+              <text id="svg-callout-text" x="66" y="98" fill="#f4f1ea" font-family="Inter" font-size="24" font-weight="700">Large suddenly feels like a steal.</text>
+            </g>
+          </svg>
+        </div>
+
+        <div id="a3-split-cards"></div>
+      </section>
+
+      <!-- ACT 4 -->
+      <section class="act" id="act-4">
+        <div id="a4-panel">
+          <div id="a4-top-bar">
+            <span id="a4-kicker"></span>
+            <span id="a4-rule-num"></span>
+          </div>
+          <div id="a4-line-1"></div>
+          <div id="a4-pill-wrap">
+            <div id="a4-big-pill">
+              <span id="a4-pill-bg"></span>
+              <span id="a4-pill-txt"></span>
+            </div>
+          </div>
+          <p id="a4-body"></p>
+          <div id="a4-kpis"></div>
+          <div id="a4-seal-row">
+            <div id="a4-seal">
+              <span class="index-dot"></span>
+              <span id="a4-seal-text"></span>
+            </div>
+            <span id="a4-handle"></span>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div id="caption-dock">
+      <div class="cap-line init-visible" id="cap-0"></div>
+      <div class="cap-line" id="cap-1"></div>
+      <div class="cap-line" id="cap-2"></div>
+      <div class="cap-line" id="cap-3"></div>
+    </div>
+
+    <footer id="colophon">
+      <span id="col-left"></span>
+      <span id="col-right"></span>
+    </footer>
+  </div>
+
+  <script>
+    gsap.config({ force3D: true });
+
+    // =========================================================================
+    // REUSABLE TEMPLATE DATA — EDIT ALL COPY, NUMBERS & LABELS HERE
+    // =========================================================================
+    const TEMPLATE_DATA = {
+      meta: {
+        issue: "ISSUE 14 // PRICING PSYCHOLOGY",
+        series: "BEHAVIORAL BRIEF",
+        footerLeft: "REELCRAFT // SWISS EDITORIAL SYSTEM",
+        footerRight: "9:16 // KINETIC TYPE"
+      },
+      captions: [
+        "With only 2 options, most buyers play it safe and pick Small.",
+        "Add one overpriced Medium — and Large sales explode to 88%.",
+        "Medium was never meant to sell. It exists to anchor Large.",
+        "Smart brands don't cut prices — they redesign the comparison."
+      ],
+      act1: {
+        eyebrow: "THE POPCORN TRAP",
+        note: "EXPERIMENT // PART 01",
+        headlineHTML: "WHY YOU ALWAYS BUY THE <span class='slide-pill clay' id='pill-1'><span class='slide-pill-bg'></span><span class='slide-pill-txt'>LARGE</span></span> <span class='serif-accent'>size.</span>",
+        leftCard: {
+          idx: "OPT A",
+          tag: "SAFE CHOICE",
+          tier: "SMALL",
+          price: "$3.00",
+          shareStart: 12,
+          shareEnd: 65
+        },
+        rightCard: {
+          idx: "OPT B",
+          tag: "HIGH MARGIN",
+          tier: "LARGE",
+          price: "$7.00",
+          shareStart: 8,
+          shareEnd: 35
+        },
+        stripBadge: "2-OPTION TEST",
+        stripText: "Without a middle option, $7 feels way too expensive."
+      },
+      act2: {
+        eyebrow: "ENTER THE DECOY",
+        note: "EXPERIMENT // PART 02",
+        headlineHTML: "SO THEY PLANT ONE <span class='slide-pill ochre' id='pill-2'><span class='slide-pill-bg'></span><span class='slide-pill-txt'>USELESS</span></span> OPTION.",
+        tiers: [
+          { tag: "ANCHOR", tagStyle: "neutral", style: "", name: "SMALL", price: "$3.00", note: "Baseline size for light buyers.", share: "10%", status: "DROPPED" },
+          { tag: "★ DECOY", tagStyle: "decoy-t", style: "decoy", name: "MEDIUM", price: "$6.50", note: "Priced close to Large on purpose.", share: "2%", status: "BAIT" },
+          { tag: "TARGET", tagStyle: "win-t", style: "winner", name: "LARGE", price: "$7.00", note: "Double size for just 50¢ more.", share: "88%", status: "WINNER" }
+        ],
+        shiftLabel: "LARGE TIER CONVERSION",
+        shiftFrom: "35%",
+        shiftStart: 35,
+        shiftEnd: 88,
+        shiftSub: "Almost nobody buys Medium — yet it doubles theater profits."
+      },
+      act3: {
+        eyebrow: "COGNITIVE BIAS",
+        note: "THE DECOY EFFECT",
+        headlineHTML: "YOUR BRAIN JUDGES <span class='slide-pill ink' id='pill-3'><span class='slide-pill-bg'></span><span class='slide-pill-txt'>RELATIVE</span></span> <span class='serif-accent'>value.</span>",
+        diagramLabel: "PRICE PERCEPTION MAP // ASYMMETRIC DOMINANCE",
+        deltaPill: "+$0.50 NO-BRAINER",
+        diagram: {
+          smallLabel: "$3.00 SMALL",
+          gapLabel: "IGNORED GAP (+$3.50)",
+          decoyLabel: "$6.50 DECOY",
+          largeLabel: "$7.00 LARGE",
+          jumpBadge: "ONLY +$0.50!",
+          calloutKicker: "BRAIN SHORTCUT // ANCHORING",
+          calloutText: "Large suddenly feels like a steal."
+        },
+        cards: [
+          {
+            num: "01 // MECHANISM",
+            bigStart: 0,
+            bigEnd: 93,
+            suffix: "%",
+            title: "Perceived Bargain",
+            desc: "Comparing $6.50 vs $7.00 makes spending $7 feel like winning.",
+            accent: false
+          },
+          {
+            num: "02 // BUSINESS IMPACT",
+            bigStart: 0,
+            bigEnd: 43,
+            prefix: "+",
+            suffix: "%",
+            title: "Revenue Lift",
+            desc: "Used by Apple, Netflix, and SaaS pricing pages worldwide.",
+            accent: true
+          }
+        ]
+      },
+      act4: {
+        kicker: "BUSINESS PLAYBOOK",
+        ruleNum: "RULE // 014",
+        line1: "DON'T LOWER YOUR PRICE.",
+        bigPill: "FRAME THE CHOICE.",
+        body: "“The fastest way to make your premium offer irresistible is to place an asymmetric decoy right next to it.”",
+        kpis: [
+          { val: "88%", lbl: "CHOSE LARGE" },
+          { val: "+43%", lbl: "AVG ORDER" },
+          { val: "$0", lbl: "EXTRA AD COST" }
+        ],
+        sealText: "THE DECOY EFFECT",
+        handle: "SAVE FOR LATER ↗"
+      }
+    };
+
+    function hydrateDOM(d) {
+      document.getElementById("mh-issue").textContent = d.meta.issue;
+      document.getElementById("mh-series").textContent = d.meta.series;
+      document.getElementById("col-left").textContent = d.meta.footerLeft;
+      document.getElementById("col-right").textContent = d.meta.footerRight;
+
+      d.captions.forEach((txt, idx) => {
+        const el = document.getElementById(`cap-${idx}`);
+        if (el) el.textContent = txt;
+      });
+
+      document.getElementById("a1-eyebrow").textContent = d.act1.eyebrow;
+      document.getElementById("a1-note").textContent = d.act1.note;
+      document.getElementById("a1-headline").innerHTML = d.act1.headlineHTML;
+
+      document.getElementById("a1-c1-idx").textContent = d.act1.leftCard.idx;
+      document.getElementById("a1-c1-tag").textContent = d.act1.leftCard.tag;
+      document.getElementById("a1-c1-tier").textContent = d.act1.leftCard.tier;
+      document.getElementById("a1-c1-price").textContent = d.act1.leftCard.price;
+      document.getElementById("a1-c1-pct").textContent = `${d.act1.leftCard.shareStart}%`;
+
+      document.getElementById("a1-c2-idx").textContent = d.act1.rightCard.idx;
+      document.getElementById("a1-c2-tag").textContent = d.act1.rightCard.tag;
+      document.getElementById("a1-c2-tier").textContent = d.act1.rightCard.tier;
+      document.getElementById("a1-c2-price").textContent = d.act1.rightCard.price;
+      document.getElementById("a1-c2-pct").textContent = `${d.act1.rightCard.shareStart}%`;
+
+      document.getElementById("a1-strip-badge").textContent = d.act1.stripBadge;
+      document.getElementById("a1-strip-text").textContent = d.act1.stripText;
+
+      document.getElementById("a2-eyebrow").textContent = d.act2.eyebrow;
+      document.getElementById("a2-note").textContent = d.act2.note;
+      document.getElementById("a2-headline").innerHTML = d.act2.headlineHTML;
+
+      document.getElementById("a2-matrix").innerHTML = d.act2.tiers.map((t, i) => `
+        <div class="tier-col ${t.style}" id="a2-tier-${i}">
+          <div>
+            <span class="tier-tag ${t.tagStyle}">${t.tag}</span>
+            <div class="tier-name">${t.name}</div>
+            <div class="tier-price">${t.price}</div>
+            <div class="tier-note">${t.note}</div>
+          </div>
+          <div class="tier-foot">
+            <span>${t.status}</span>
+            <span>${t.share}</span>
+          </div>
+        </div>
+      `).join("");
+
+      document.getElementById("a2-shift-label").textContent = d.act2.shiftLabel;
+      document.getElementById("a2-shift-from").textContent = d.act2.shiftFrom;
+      document.getElementById("a2-shift-num").textContent = `${d.act2.shiftStart}%`;
+      document.getElementById("a2-shift-sub").textContent = d.act2.shiftSub;
+
+      document.getElementById("a3-eyebrow").textContent = d.act3.eyebrow;
+      document.getElementById("a3-note").textContent = d.act3.note;
+      document.getElementById("a3-headline").innerHTML = d.act3.headlineHTML;
+      document.getElementById("a3-diagram-label").textContent = d.act3.diagramLabel;
+      document.getElementById("a3-delta-pill").textContent = d.act3.deltaPill;
+
+      if (d.act3.diagram) {
+        document.getElementById("svg-small-lbl").textContent = d.act3.diagram.smallLabel;
+        document.getElementById("svg-gap-lbl").textContent = d.act3.diagram.gapLabel;
+        document.getElementById("svg-decoy-lbl").textContent = d.act3.diagram.decoyLabel;
+        document.getElementById("svg-large-lbl").textContent = d.act3.diagram.largeLabel;
+        document.getElementById("svg-jump-lbl").textContent = d.act3.diagram.jumpBadge;
+        document.getElementById("svg-callout-kicker").textContent = d.act3.diagram.calloutKicker;
+        document.getElementById("svg-callout-text").textContent = d.act3.diagram.calloutText;
+      }
+
+      document.getElementById("a3-split-cards").innerHTML = d.act3.cards.map((c, i) => `
+        <div class="mech-card ${c.accent ? 'accent' : ''}" id="a3-card-${i}">
+          <div>
+            <div class="mech-num">${c.num}</div>
+            <div class="mech-big" id="a3-big-${i}">${c.prefix || ""}${c.bigStart}${c.suffix || ""}</div>
+          </div>
+          <div>
+            <div class="mech-title">${c.title}</div>
+            <div class="mech-desc">${c.desc}</div>
+          </div>
+        </div>
+      `).join("");
+
+      document.getElementById("a4-kicker").textContent = d.act4.kicker;
+      document.getElementById("a4-rule-num").textContent = d.act4.ruleNum;
+      document.getElementById("a4-line-1").textContent = d.act4.line1;
+      document.getElementById("a4-pill-txt").textContent = d.act4.bigPill;
+      document.getElementById("a4-body").textContent = d.act4.body;
+      document.getElementById("a4-seal-text").textContent = d.act4.sealText;
+      document.getElementById("a4-handle").textContent = d.act4.handle;
+
+      document.getElementById("a4-kpis").innerHTML = d.act4.kpis.map((k, i) => `
+        <div class="a4-kpi" id="a4-kpi-${i}">
+          <div class="a4-kpi-val">${k.val}</div>
+          <div class="a4-kpi-lbl">${k.lbl}</div>
+        </div>
+      `).join("");
+    }
+
+    hydrateDOM(TEMPLATE_DATA);
+
+    const TOTAL_DURATION = 15.0;
+    const indicatorEl = document.getElementById("act-indicator");
+    let lastActLabel = "01 / 04";
+
+    function setTextIfChanged(el, txt) {
+      if (el.textContent !== txt) el.textContent = txt;
+    }
+
+    gsap.set(["#act-2", "#act-3", "#act-4"], { autoAlpha: 0 });
+    gsap.set(["#cap-1", "#cap-2", "#cap-3"], { autoAlpha: 0, y: 18 });
+    gsap.set("#cap-0", { autoAlpha: 1, y: 0 });
+    gsap.set("#pill-1 .slide-pill-bg", { scaleX: 0.12 });
+    gsap.set(["#pill-2 .slide-pill-bg", "#pill-3 .slide-pill-bg"], { scaleX: 0 });
+    gsap.set("#a3-arc-badge", { scale: 0.65, autoAlpha: 0, transformOrigin: "center center" });
+    gsap.set("#a4-pill-bg", { scaleX: 0 });
+    gsap.set("#a4-pill-txt", { autoAlpha: 0, y: 14 });
+
+    const tl = gsap.timeline({
+      defaults: { ease: "power3.out", force3D: true },
+      onUpdate: () => {
+        const t = tl.time();
+        const nextAct =
+          t < 3.74 ? "01 / 04" :
+          t < 7.66 ? "02 / 04" :
+          t < 11.46 ? "03 / 04" : "04 / 04";
+        if (nextAct !== lastActLabel) {
+          lastActLabel = nextAct;
+          indicatorEl.textContent = nextAct;
+        }
+      }
+    });
+
+    tl.to("#top-progress-fill", { scaleX: 1, duration: TOTAL_DURATION, ease: "none" }, 0);
+
+    tl.fromTo("#camera-rig",
+        { scale: 1.0, y: 0, rotationZ: 0.01 },
+        { scale: 1.018, y: -8, rotationZ: 0.01, duration: 3.5, ease: "sine.inOut" }, 0)
+      .to("#camera-rig", { scale: 1.0, y: 0, rotationZ: 0.01, duration: 0.42, ease: "power2.out" }, 3.74)
+      .to("#camera-rig", { scale: 1.016, y: -8, rotationZ: 0.01, duration: 3.45, ease: "sine.inOut" }, 4.18)
+      .to("#camera-rig", { scale: 1.0, y: 0, rotationZ: 0.01, duration: 0.42, ease: "power2.out" }, 7.66)
+      .to("#camera-rig", { scale: 1.018, y: -8, rotationZ: 0.01, duration: 3.35, ease: "sine.inOut" }, 8.08)
+      .to("#camera-rig", { scale: 1.0, y: 0, rotationZ: 0.01, duration: 0.45, ease: "power3.out" }, 11.46)
+      .to("#camera-rig", { scale: 1.012, y: -4, rotationZ: 0.01, duration: 3.05, ease: "sine.out" }, 11.92);
+
+    // ACT 1
+    tl.to("#pill-1 .slide-pill-bg", { scaleX: 1, duration: 0.72, ease: "expo.out" }, 0.0);
+    tl.fromTo("#a1-card-left", { x: -20 }, { x: 0, duration: 0.72, ease: "expo.out" }, 0.0);
+    tl.fromTo("#a1-card-right", { x: 20 }, { x: 0, duration: 0.72, ease: "expo.out" }, 0.06);
+    tl.fromTo("#a1-insight-strip", { y: 20 }, { y: 0, duration: 0.68, ease: "power3.out" }, 0.14);
+
+    const a1LeftProxy = { val: TEMPLATE_DATA.act1.leftCard.shareStart };
+    const a1RightProxy = { val: TEMPLATE_DATA.act1.rightCard.shareStart };
+    const a1LeftEl = document.getElementById("a1-c1-pct");
+    const a1RightEl = document.getElementById("a1-c2-pct");
+
+    tl.to("#a1-c1-bar", { scaleX: TEMPLATE_DATA.act1.leftCard.shareEnd / 100, duration: 1.5, ease: "power3.out" }, 0.25);
+    tl.to(a1LeftProxy, {
+      val: TEMPLATE_DATA.act1.leftCard.shareEnd,
+      duration: 1.5,
+      ease: "power2.out",
+      onUpdate: () => setTextIfChanged(a1LeftEl, `${Math.round(a1LeftProxy.val)}%`)
+    }, 0.25);
+
+    tl.to("#a1-c2-bar", { scaleX: TEMPLATE_DATA.act1.rightCard.shareEnd / 100, duration: 1.5, ease: "power3.out" }, 0.4);
+    tl.to(a1RightProxy, {
+      val: TEMPLATE_DATA.act1.rightCard.shareEnd,
+      duration: 1.5,
+      ease: "power2.out",
+      onUpdate: () => setTextIfChanged(a1RightEl, `${Math.round(a1RightProxy.val)}%`)
+    }, 0.4);
+
+    tl.to("#act-1", { autoAlpha: 0, y: -32, duration: 0.32, ease: "power2.inOut" }, 3.36);
+    tl.to("#cap-0", { autoAlpha: 0, y: -16, duration: 0.26, ease: "power2.inOut" }, 3.42);
+
+    // ACT 2
+    tl.fromTo("#act-2",
+      { autoAlpha: 0, y: 32 },
+      { autoAlpha: 1, y: 0, duration: 0.46, ease: "power3.out" },
+      3.74
+    );
+    tl.to("#cap-1", { autoAlpha: 1, y: 0, duration: 0.36, ease: "power3.out" }, 3.78);
+
+    tl.to("#pill-2 .slide-pill-bg", { scaleX: 1, duration: 0.7, ease: "expo.out" }, 4.0);
+
+    tl.from("#a2-tier-0", { y: 34, autoAlpha: 0, duration: 0.48, ease: "power3.out" }, 4.08);
+    tl.from("#a2-tier-1", { y: 40, scale: 0.94, autoAlpha: 0, duration: 0.54, ease: "back.out(1.4)" }, 4.28);
+    tl.from("#a2-tier-2", { y: 34, autoAlpha: 0, duration: 0.48, ease: "power3.out" }, 4.48);
+
+    tl.to("#a2-tier-1", { y: -8, duration: 0.3, yoyo: true, repeat: 1, ease: "sine.inOut" }, 5.15);
+
+    const shiftProxy = { val: TEMPLATE_DATA.act2.shiftStart };
+    const shiftEl = document.getElementById("a2-shift-num");
+
+    tl.from("#a2-shift-card", { y: 26, autoAlpha: 0, duration: 0.48, ease: "power3.out" }, 4.76);
+    tl.to("#a2-shift-fill", { scaleX: TEMPLATE_DATA.act2.shiftEnd / 100, duration: 1.55, ease: "power3.out" }, 5.05);
+    tl.to(shiftProxy, {
+      val: TEMPLATE_DATA.act2.shiftEnd,
+      duration: 1.55,
+      ease: "power2.out",
+      onUpdate: () => setTextIfChanged(shiftEl, `${Math.round(shiftProxy.val)}%`)
+    }, 5.05);
+
+    tl.to("#act-2", { autoAlpha: 0, y: -32, duration: 0.32, ease: "power2.inOut" }, 7.28);
+    tl.to("#cap-1", { autoAlpha: 0, y: -16, duration: 0.26, ease: "power2.inOut" }, 7.34);
+
+    // ACT 3
+    tl.fromTo("#act-3",
+      { autoAlpha: 0, y: 32 },
+      { autoAlpha: 1, y: 0, duration: 0.46, ease: "power3.out" },
+      7.66
+    );
+    tl.to("#cap-2", { autoAlpha: 1, y: 0, duration: 0.36, ease: "power3.out" }, 7.7);
+
+    tl.to("#pill-3 .slide-pill-bg", { scaleX: 1, duration: 0.7, ease: "expo.out" }, 7.9);
+
+    tl.from("#a3-anchor-card", { y: 28, autoAlpha: 0, duration: 0.48, ease: "power3.out" }, 8.02);
+    tl.to("#a3-jump-arc", { strokeDashoffset: 0, duration: 1.15, ease: "power2.inOut" }, 8.42);
+    tl.to("#a3-arc-badge", { scale: 1, autoAlpha: 1, duration: 0.46, ease: "back.out(1.6)" }, 9.02);
+
+    tl.from(".mech-card", { y: 32, autoAlpha: 0, duration: 0.5, stagger: 0.16, ease: "power3.out" }, 8.62);
+
+    TEMPLATE_DATA.act3.cards.forEach((c, i) => {
+      const proxy = { val: c.bigStart };
+      const el = document.getElementById(`a3-big-${i}`);
+      tl.to(proxy, {
+        val: c.bigEnd,
+        duration: 1.35,
+        ease: "power2.out",
+        onUpdate: () => setTextIfChanged(el, `${c.prefix || ""}${Math.round(proxy.val)}${c.suffix || ""}`)
+      }, 8.82 + i * 0.2);
+    });
+
+    tl.to("#act-3", { autoAlpha: 0, y: -32, duration: 0.32, ease: "power2.inOut" }, 11.08);
+    tl.to("#cap-2", { autoAlpha: 0, y: -16, duration: 0.26, ease: "power2.inOut" }, 11.14);
+
+    // ACT 4
+    tl.fromTo("#act-4",
+      { autoAlpha: 0, scale: 0.96, y: 20 },
+      { autoAlpha: 1, scale: 1, y: 0, duration: 0.52, ease: "power3.out" },
+      11.46
+    );
+    tl.to("#cap-3", { autoAlpha: 1, y: 0, duration: 0.36, ease: "power3.out" }, 11.5);
+
+    tl.from("#a4-line-1", { y: 22, autoAlpha: 0, duration: 0.46, ease: "power3.out" }, 11.7);
+    tl.to("#a4-pill-bg", { scaleX: 1, duration: 0.62, ease: "expo.out" }, 11.92);
+    tl.to("#a4-pill-txt", { autoAlpha: 1, y: 0, duration: 0.46, ease: "power3.out" }, 12.02);
+    tl.from("#a4-body", { y: 18, autoAlpha: 0, duration: 0.5, ease: "power3.out" }, 12.26);
+    tl.from(".a4-kpi", { y: 20, autoAlpha: 0, duration: 0.45, stagger: 0.12, ease: "power3.out" }, 12.52);
+    tl.from("#a4-seal-row", { y: 16, autoAlpha: 0, duration: 0.42, ease: "power3.out" }, 12.92);
+
+    tl.to({}, { duration: 1.65 }, 13.35);
+
+    window.STUDIO_TIMELINE = tl;
+  </script>
+</body>
+</html>
