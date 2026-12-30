@@ -50,14 +50,14 @@ function composer(){
     <div class="inputarea">${mode==='Voiceover'?voice?
     `<div class="audio-row">${I('sound',22)}<b>${esc(voice.name)}</b><audio src="${voice.url}" controls></audio>${ic('removeVoice','close','Remove voiceover')}</div>`:
     action('voice',I('upload')+' Drop a voiceover here or <strong>choose audio</strong>','dropzone'):
-    `<textarea id="prompt" maxlength="${mode==='Code'?60000:8000}" aria-label="${mode}" placeholder="${{Idea:"Describe your reel idea or paste a topic...",Script:'Paste your script here, in any language...',Code:'Paste your HTML and GSAP animation code...'}[mode]}" class="${mode==='Code'?'mono':''}">${esc(draft[mode])}</textarea>`}</div>
+    `<textarea id="prompt" ${mode==='Code'?'':'maxlength="8000"'} aria-label="${mode}" placeholder="${{Idea:"Describe your reel idea or paste a topic...",Script:'Paste your script here, in any language...',Code:'Paste your HTML and GSAP animation code...'}[mode]}" class="${mode==='Code'?'mono':''}">${esc(draft[mode])}</textarea>`}</div>
     <div class="tools"><div class="options">
     ${ic('attach','plus','Attach file','','attach')}
-    ${action('style',`<span class="style-swatch" ${style?'style="background-image:url('+library[style===4?4:style-1].src+')"':''}></span><span>${styles[style]}</span>${I('down',14)}`,'choice stylechoice')}
+    ${mode==='Code'?'':action('style',`<span class="style-swatch" ${style?'style="background-image:url('+library[style===4?4:style-1].src+')"':''}></span><span>${styles[style]}</span>${I('down',14)}`,'choice stylechoice')}
     ${action('choose',I(({'9:16':'phone','1:1':'square','16:9':'wide'})[ratio],16)+ratio+I('down',14),'choice','ratio')}
-    ${action('choose',I('clock',16)+duration+I('down',14),'choice','duration')}</div>
+    ${mode==='Code'?'':action('choose',I('clock',16)+duration+I('down',14),'choice','duration')}</div>
     ${action('generate',I(mode==='Code'?'code':'sparkle',19)+`<span>${mode==='Code'?'Open editor':'Create reel'}</span>`,'primary generate')}</div>`
-  $('#examples').innerHTML=mode==='Voiceover'?'MP3, M4A or WAV · Audio stays on your device':mode==='Code'?'Advanced editor · Code is shown as text in this preview':action('example',I('shuffle',16)+'Try an example','textbtn')
+  $('#examples').innerHTML=mode==='Voiceover'?'MP3, M4A or WAV · Audio stays on your device':mode==='Code'?'HTML + GSAP · Only run code you trust':action('example',I('shuffle',16)+'Try an example','textbtn')
 }
 function templateCard(t){
   return `<article class="template">
@@ -99,9 +99,19 @@ function view(t){
     ${action('remix',I('plus')+'Use template','primary full',t.id)}
     ${action('custom','Start with my script','outline full',t.id)}</div></div>`,'wide-modal')
 }
+function projectCard(p){
+  const code=p.kind==='code'||(!p.kind && p.code?.trim())
+  const thumbnail=code
+    ? `<span class="project-code">${I('code',25)}</span>`
+    : `<img src="${data(p.scenes[0].art).src}" alt="">`
+  const duration=code?p.duration:p.scenes.reduce((sum,s)=>sum+s.sec,0)
+  const details=[code?'HTML / GSAP':p.scenes.length+' scenes',p.ratio,duration?time(duration):''].filter(Boolean).join(' · ')
+  const label=thumbnail+`<span><b>${esc(p.name)}</b><small>${esc(details)}</small></span>`
+  return `<article>${action('openProject',label,'project',p.id)}${ic('delProject','trash','Delete draft',p.id)}</article>`
+}
 function projects(){
   main.innerHTML=`<section class="container inner"><div class="row title"><div><h1>My <em>projects</em></h1><p>Drafts saved in this browser. Reattach local media after refreshing.</p></div><div class="row">${brandButton()}<a href="#create" class="primary">${I('plus')}New reel</a></div></div>
-  <div class="project-grid">${state.projects.map(p=>`<article>${action('openProject',`<img src="${data(p.scenes[0].art).src}" alt=""><span><b>${esc(p.name)}</b><small>${p.scenes.length} scenes · ${p.ratio} · ${time(p.scenes.reduce((sum,s)=>sum+s.sec,0))}</small></span>`,'project',p.id)}${ic('delProject','trash','Delete draft',p.id)}</article>`).join('')}
+  <div class="project-grid">${state.projects.map(projectCard).join('')}
   <article>${action('remix',`<img src="assets/orbit.webp" alt=""><span><b>Beyond Earth</b><small>Sample project · Open a copy</small></span>`,'project','orbit')}</article></div></section>`
 }
 function pricing(){
@@ -141,19 +151,20 @@ function generate(){
   if(mode==='Voiceover'&&!voice)return $('#audio').click()
   const value=draft[mode]?.trim()||''
   if(!value&&mode!=='Voiceover'){$('#prompt').focus({preventScroll:true});return toast(mode==='Code'?'Paste some code first.':'Add a topic or try an example first.')}
+  if(mode==='Code')return studio.createCode(draft.Code)
   const hints=[/space|moon|planet|earth|star|sun|science/i,/mind|psych|brain|habit|song|flower/i,/sea|ocean|water|wave/i,/history|japan|samurai/i,/finance|money|invest|cash|rupee|₹|econom/i,/travel|mountain|hill/i,/race|car|speed/i,/fruit|vitamin|juice|food/i,/tower|pisa|italy/i]
   let chosen=library[topics.indexOf(value)]||library[hints.findIndex(r=>r.test(value))]||library[0]
   const matching=library.filter(t=>!style||t.style===styles[style])
   const t=state.custom?data(state.custom):matching.includes(chosen)?chosen:matching[0]
   const lines=mode==='Voiceover'?['Your opening line','Add the voiceover transcript','End with your takeaway']:mode==='Script'?value.split(/(?<=[.!?।])\s+|\n+/).map(l=>l.trim()).filter(Boolean):mode==='Idea'&&!topics.includes(value)?[value,'What makes this worth a closer look?','Add the key takeaway for your audience.']:chosen.lines
-  const name=mode==='Voiceover'?voice.name:mode==='Code'?'Code project':value.slice(0,70)
+  const name=mode==='Voiceover'?voice.name:value.slice(0,70)
   const length=duration==='Auto'?(mode==='Voiceover'&&voice.duration?Math.round(voice.duration):t.length):parseInt(duration)
-  studio.create(t,{name,lines,length,voice:mode==='Voiceover'?voice:null,code:mode==='Code'?value:null})
+  studio.create(t,{name,lines,length,voice:mode==='Voiceover'?voice:null})
   state.custom=null
 }
 const studio=workspace({$,I,esc,state,main,data,library,modal,close,action,ic,toast,time,save,logo})
 function render(){
-  close();studio.pause()
+  close();studio.leave()
   const route=page()
   document.body.className='on-'+route
   document.title=({'create':'Create a reel','templates':'Templates','pricing':'Pricing','projects':'My projects','studio':'Editor'}[route]||'Create')+' · ReelCraft Studio'
@@ -197,15 +208,16 @@ $('#audio').onchange=e=>{addVoice(e.target.files[0]);e.target.value=''}
 $('#scriptFile').onchange=async e=>{
   const f=e.target.files[0];if(!f)return
   e.target.value=''
-  if(f.size>150000)return toast('Please use a file under 150 KB.')
-  const mode=/\.html?$/i.test(f.name)?'Code':'Script'
-  state.mode=mode;state.draft[mode]=(await f.text()).slice(0,mode==='Code'?60000:8000)
+  const mode=/\.html?$/i.test(f.name)||state.mode==='Code'?'Code':'Script'
+  const content=await f.text()
+  state.mode=mode;state.draft[mode]=mode==='Code'?content:content.slice(0,8000)
   if($('#composer'))composer()
 }
 main.addEventListener('dragover',e=>{if(e.target.closest('.dropzone'))e.preventDefault()})
 main.addEventListener('drop',e=>{if(e.target.closest('.dropzone')){e.preventDefault();addVoice(e.dataTransfer.files[0])}})
 document.addEventListener('keydown',e=>{
   if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&e.target.id==='prompt')generate()
+  if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&e.target.id==='code'){e.preventDefault();studio.actions.runCode()}
   if(e.code==='Space'&&e.target===document.body&&page()==='studio'&&!dlg.open){e.preventDefault();studio.actions.play()}
 })
 window.addEventListener('hashchange',render)

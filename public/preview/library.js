@@ -21,7 +21,7 @@ export const faq=[
  ['Does the ₹9 trial renew automatically?', 'No. Starter is a single seven-day pass. At the end of the week your account returns to Free unless you choose another pass.'],
  ['Can I use my own images and voiceover?', 'Yes. Every plan includes image uploads and voiceover import. Free and Starter also give you a prompt to copy for each scene. Creator Pro adds in-studio image generation.'],
  ['What counts as an AI storyboard?', 'One storyboard turns an idea or script into a set of scenes. Editing text, changing the timing and adding your own media do not use another storyboard.'],
- ['Can I still use HTML and GSAP?', 'Yes. Open Code mode from the Create screen to keep working with your own animations. The design preview shows the editor without running pasted scripts.'],
+ ['Can I still use HTML and GSAP?', 'Yes. Open Code mode from the Create screen to keep working with your own animations. Open editor runs your HTML in an isolated preview. Use window.STUDIO_TIMELINE to connect your GSAP timeline to the player.'],
  ['Can I buy a plan today?', 'This is a design preview. Prices, allowances and features are proposed. No money is collected and choosing a plan does not create a subscription.']
 ]
 

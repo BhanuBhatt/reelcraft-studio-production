@@ -1,6 +1,9 @@
+import { codeWorkspace } from './code-workspace.js'
+import { projectName } from './code-player.js'
 import { sampleHooks } from './library.js'
 // This design review uses only browser state. Remote generation and rendering stay disconnected.
 export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic,toast,time,save,logo}){
+  let codeView=null
   let p,at=0,pos=0,panel='Scene',frame=0,audio=null,clock=0
   const uuid=()=>crypto.randomUUID()
   const total=()=>p.scenes.reduce((v,s)=>v+s.sec,0)
@@ -17,10 +20,23 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
   function openProject(id){
     location.hash='studio/'+id
   }
-  function create(t,{name=t.name,lines=t.lines,ratio=state.ratio,length=t.length,code='',voice=null}={}){
+  function createCode(code){
+    p={id:uuid(),kind:'code',name:projectName(code),ratio:state.ratio,code}
+    storeDraft();openProject(p.id)
+  }
+  function launchCode(){
+    codeView=codeWorkspace({$,I,esc,state,main,action,ic,toast,time,logo},p,storeDraft,saveAs)
+  }
+  function leave(){
+    pause()
+    codeView?.dispose()
+    codeView=null
+    audio=null
+  }
+  function create(t,{name=t.name,lines=t.lines,ratio=state.ratio,length=t.length,voice=null}={}){
     const groups=lines.length>15?Array.from({length:15},(_,i)=>lines.slice(Math.floor(i*lines.length/15),Math.floor((i+1)*lines.length/15)).join(' ')):lines
     length=Math.max(groups.length,Math.round(length))
-    p={id:uuid(),name,ratio,sample:lines.join(' ')===t.lines.join(' ')?t.id:'',brand:{...state.brand},captions:true,captionStyle:'Highlight',volume:80,sfx:false,code:code||'',scenes:groups.map((text,i)=>({
+    p={id:uuid(),name,ratio,sample:lines.join(' ')===t.lines.join(' ')?t.id:'',brand:{...state.brand},captions:true,captionStyle:'Highlight',volume:80,sfx:false,code:'',scenes:groups.map((text,i)=>({
       key:uuid(),art:t.id,variant:i%3,text,sec:Math.floor(length*(i+1)/groups.length)-Math.floor(length*i/groups.length),
       motion:['Push in','Pan left','Pull back'][i%3]
     }))}
@@ -35,8 +51,14 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
       location.replace('#projects');return
     }
     pos=at=frame=0
+    // Old Code mode projects had a sample storyboard alongside the pasted source.
+    if(p.kind==='code'||(!p.kind&&p.code?.trim())){
+      p.kind='code'
+      if(p.name==='Code project')p.name=projectName(p.code)
+      return launchCode()
+    }
     audio=voice()?new Audio(voice().url):null
-    panel=p.code?'Code':'Scene'
+    panel='Scene'
     main.innerHTML=`<div class="studio-top"><div class="row">${logo}<a class="to-projects" href="#projects">${I('folder',16)} My projects</a></div>
       ${action('rename','<span id="projectTitle">'+esc(p.name)+'</span>'+I('edit',15),'project-title')}
       <div class="row"><span class="demo-label">Design preview</span>${action('export','Export '+I('download',17),'primary')}</div></div>
@@ -106,7 +128,8 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     }
     if(panel==='Code'){
       body=`<h3>HTML / GSAP</h3><p>Advanced editor</p><textarea id="code" spellcheck="false" class="mono" aria-label="HTML and GSAP code" placeholder="Paste your code here…">${esc(p.code)}</textarea>
-       <small>Code is stored locally as text. Playback uses the storyboard during this preview.</small>
+       <small>Run your HTML in a separate code project. This storyboard stays saved.</small>
+       ${action('runCode',I('play',16,true)+'Run preview','primary full')}
        ${action('saveCode',I('download',16)+'Download HTML','outline full')}`
     }
     $('#settings').innerHTML=body
@@ -149,6 +172,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     b.title=playing?'Pause':'Play';b.setAttribute('aria-label',b.title)
   }
   function pause(){
+    if(codeView)return codeView.pause()
     cancelAnimationFrame(frame);frame=0;audio?.pause();setPlay(false)
   }
   function tick(now){
@@ -157,6 +181,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     else frame=requestAnimationFrame(tick)
   }
   function play(){
+    if(codeView)return codeView.play()
     if(frame)return pause()
     if(pos>=total())seekTo(0)
     if(audio){audio.currentTime=pos;audio.volume=p.volume/100;audio.play().catch(()=>toast('Unable to play this audio. Try MP3 or WAV.'))}
@@ -168,6 +193,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     pause();state.media[p.id]=v;audio=new Audio(v.url);panel='Audio';settings()
   }
   function input(el){
+    if(codeView)return codeView.input(el)
     const {id,value}=el
     if(id==='seek'){pause();seekTo(+value);return}
     if(id==='volume'){p.volume=+value;if(audio)audio.volume=p.volume/100;$('#percent').textContent=value+'%';storeDraft();return}
@@ -177,7 +203,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     if(id==='line'){s.text=value;delete s.prompt}
     if(id==='duration'){if(!el.validity.valid||value==='')return;s.sec=+value;pos=offset(at)}
     if(id==='motion'){s.motion=value;pos=offset(at)}
-    if(id==='code')p.code=value
+    if(id==='code'){p.kind='storyboard';p.code=value;storeDraft();return}
     if(id==='imagePrompt')s.prompt=value
     if(id==='sfx'||id==='captions')p[id]=el.checked
     if(id==='captions')settings()
@@ -225,7 +251,14 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     trim:()=>{scene().text=scene().text.trim().split(/\s+/).slice(0,6).join(' ');delete scene().prompt;close();refresh();storeDraft()},
     upper:()=>{scene().text=scene().text.toUpperCase();delete scene().prompt;close();refresh();storeDraft()},
     download:()=>{saveAs(JSON.stringify(p,null,2),'reelcraft-storyboard.json','application/json');close()},
-    saveCode:()=>{if(!p.code.trim())return toast('Add some HTML first.');saveAs(p.code,'reelcraft.html','text/html')},
+    runCode:()=>{
+      if(codeView)return codeView.run()
+      if(!p.code.trim())return toast('Add some HTML first.')
+      createCode(p.code)
+    },
+    restartCode:()=>codeView?.replay(),
+    attachCodeImages:()=>$('#codeFiles').click(),
+    saveCode:()=>{if(codeView)return codeView.download();if(!p.code.trim())return toast('Add some HTML first.');saveAs(p.code,'reelcraft.html','text/html')},
     uploadImage:()=>$('#image').click(),
     setArt:v=>{scene().art=v;scene().variant=0;delete scene().prompt;delete state.media[scene().key];refresh();storeDraft()},
     copyPrompt:async()=>{try{await navigator.clipboard.writeText($('#imagePrompt').value);toast('Prompt copied')}catch{$('#imagePrompt').select();toast('Prompt selected. Copy it with Ctrl+C.')}}, 
@@ -244,5 +277,5 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     if(!file?.type.startsWith('image/'))return toast('Choose an image file.')
     state.media[scene().key]=URL.createObjectURL(file);refresh();toast('Image added for this session')
   }
-  return {actions,input,create,render,pause,useVoice}
+  return {actions,input,create,createCode,render,pause,leave,useVoice}
 }
