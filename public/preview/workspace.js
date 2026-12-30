@@ -229,7 +229,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     uploadImage:()=>$('#image').click(),
     setArt:v=>{scene().art=v;scene().variant=0;delete scene().prompt;delete state.media[scene().key];refresh();storeDraft()},
     copyPrompt:async()=>{try{await navigator.clipboard.writeText($('#imagePrompt').value);toast('Prompt copied')}catch{$('#imagePrompt').select();toast('Prompt selected. Copy it with Ctrl+C.')}}, 
-    aiImage:()=>modal('Generate image · Pro',`<p>Creator Pro will generate a visual from your scene prompt. In this preview, copy the prompt or upload your own image.</p><a class="primary full" href="#pricing">Compare plans ${I('arrow',17)}</a>`),
+    aiImage:()=>modal('Generate image · Pro',`<p>Creator Pro will generate a visual from your scene prompt. In this preview, copy the prompt or upload your own image.</p><a class="primary full" href="#pricing">Compare plans</a>`),
     cutout:()=>offline('Cutout studio','Remove white backgrounds to make transparent props. Cutout processing is offline here. You can upload a transparent PNG from Media.'),
     sync:()=>{
       const len=Math.round(audio?.duration)

@@ -74,7 +74,7 @@ function home(){
     <p>Start with an idea, script, or voiceover. Let AI build your first cut.</p>
     <div id="composer"></div><div id="examples"></div></div></section>
     <section class="container shelf"><div class="row heading"><h2>Featured templates</h2>
-    <div class="row"><a class="see" href="#templates">View all ${I('arrow',16)}</a>
+    <div class="row"><a class="see" href="#templates">View all</a>
     <div class="slider">${ic('slide','left','Previous templates','-1')}${ic('slide','right','Next templates','1')}</div></div></div>
     <div class="gallery" id="featured"></div></section>
     <footer class="container"><span>ReelCraft Studio &nbsp; / &nbsp; Design preview</span>${brandButton()}</footer>`
@@ -108,7 +108,7 @@ function pricing(){
   main.innerHTML=`<section class="container pricing"><div class="center"><span class="eyebrow">Plan preview</span><h1>Pick your <em>pace.</em></h1>
   <p>Start for free or try Starter for ₹9. One payment, no automatic renewal.</p></div>
   <div class="plans">${plans.map((p,i)=>`<article class="plan p${i}"><div class="row"><h2>${p.title}</h2>${i===1?'<span class="tag">7-day trial</span>':I(i?'crown':'idea',22)}</div><p>${p.tag}</p><div class="cost">₹${p.price}<small>${p.term}</small></div>
-  ${action('plan',p.cta+I('arrow',16),(i===1?'primary':'outline')+' full',i)}
+  ${action('plan',p.cta,(i===1?'primary':'outline')+' full',i)}
   <ul>${p.items.map(item=>`<li>${I('check',17)}${item}</li>`).join('')}</ul></article>`).join('')}</div>
   <div class="fineprint">Proposed prices in INR. Checkout is a demo and won’t collect payment.</div>
   <div class="faq"><h2>Frequently asked questions</h2>${faq.map(([q,a])=>`<details><summary>${q}${I('plus')}</summary><p>${a}</p></details>`).join('')}</div></section>`
