@@ -1,4 +1,15 @@
 const lines = {
+  undo:'M9 5l-6 6 6 6M4 11h10q7 0 7 8',redo:'M15 5l6 6-6 6m5-6H10q-7 0-7 8',
+  lock:'M5 10h14v11H5Zm3 0V7a4 4 0 018 0v3m-4 4v3',
+  unlock:'M5 10h14v11H5Zm3 0V7a4 4 0 018 0m-4 7v3',
+  more:'M4 12h.5M12 12h.5M20 12h.5',send:'m4 12 8-8 8 8m-8-8v16',
+  chat:'M4 3h16q2 0 2 2v11q0 2-2 2H9l-6 4V5q0-2 1-2ZM8 9h9m-9 4h6',
+  expand:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
+  side:'M4 3h16q2 0 2 2v14q0 2-2 2H4q-2 0-2-2V5q0-2 2-2ZM9 3v18',
+  tune:'M3 6h5m4 0h9M3 12h11m4 0h3M3 18h4m4 0h10M8 4h4v4H8ZM14 10h4v4h-4ZM7 16h4v4H7Z',
+  cut:'M4 4h6q-2 4 0 8t0 8H4Zm10 0h6v4m0 4v3m0 3v2h-6',
+  history:'M3 4v6h6M4 9a9 9 0 1 1 1 9M12 7v6l3 2',
+
   plus:'M12 5v14M5 12h14',close:'m6 6 12 12M18 6 6 18',down:'m6 9 6 6 6-6',
   left:'m15 6-6 6 6 6',right:'m9 6 6 6-6 6',arrow:'M4 12h16m-6-6 6 6-6 6',back:'M20 12H4m6 6-6-6 6-6',
   sparkle:'m10 3 2.2 7L19 12l-6.8 2.2L10 21l-2.2-6.8L1 12l6.8-2ZM20 2v6m-3-3h6m-3 12v5m-2.5-2.5h5',

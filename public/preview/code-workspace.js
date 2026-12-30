@@ -6,7 +6,7 @@ export function codeWorkspace({$,I,esc,state,main,action,ic,toast,time,logo},pro
   let player,duration=0,running=false,dirty=false,sequence=0
   main.innerHTML=`
     <div class="studio-top">
-      <div class="row">${logo}<a class="to-projects" href="#projects">${I('folder',16)} My projects</a></div>
+      <div class="row">${logo}<a class="to-projects" aria-label="My projects" href="#projects">${I('folder',16)} <span>My projects</span></a></div>
       ${action('rename','<span id="projectTitle">'+esc(project.name)+'</span>'+I('edit',15),'project-title')}
       <div class="row">${action('saveCode',I('download',16)+'Download HTML','outline')}</div>
     </div>
@@ -22,11 +22,12 @@ export function codeWorkspace({$,I,esc,state,main,action,ic,toast,time,logo},pro
         </div>
       </div>
       <aside class="code-panel">
-        <div class="row heading"><h3>${I('code',19)} HTML / GSAP</h3>${action('runCode',I('play',14,true)+'Run preview','primary')}</div>
+        <div class="row heading"><h3>${I('code',19)} HTML / GSAP</h3>${action("fullCode",I("expand",16),"iconbtn mobileOnly","","Expand editor")}${action('runCode',I('play',14,true)+'Run preview','primary')}</div>
         <div class="code-status" role="status"></div>
         <textarea id="code" class="mono" aria-label="HTML and GSAP code" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Paste your HTML reel here…"></textarea>
         <small>Ctrl / ⌘ + Enter to run · GSAP 3.12.5 included</small>
-        <div class="code-media"><div class="row heading"><b>Reel images</b>
+        <div class="code-media"><div class="row heading"><b>Images</b>
+          ${action('codeCut',I('cut',15)+'Cutout','tiny')}
           ${action('attachCodeImages',I('plus',16)+'Add images','outline')}
           <input type="file" id="codeFiles" accept="image/*" multiple hidden>
         </div><small id="fileStatus"></small></div>
@@ -67,6 +68,11 @@ export function codeWorkspace({$,I,esc,state,main,action,ic,toast,time,logo},pro
   }
   function run(){
     sequence++
+    if($('.coding').classList.contains('show-source')){
+      $('.coding').classList.remove('show-source')
+      $('[data-action=fullCode]').setAttribute('aria-label','Expand editor')
+      $('.code-preview').scrollIntoView({block:'nearest'})
+    }
     player?.dispose()
     missing.clear()
     dirty=false;duration=0;running=false
