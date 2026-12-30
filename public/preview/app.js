@@ -1,8 +1,10 @@
 import { icon as I } from './icons.js'
 import { library, styles, topics, plans, faq } from './library.js'
 import { discover,storyboard } from './director.js'
-import { cut,visual,fromSRT } from './project.js'
+import { cut,fromSRT } from './project.js'
 import { clearProject,source,restore } from './media.js'
+import { poster } from './render.js'
+import { openLab } from './motion-lab.js'
 import { workspace } from './workspace.js'
 
 const $=s=>document.querySelector(s)
@@ -16,7 +18,7 @@ const time=secs=>String(Math.floor(secs/60)).padStart(2,'0')+':'+String(Math.flo
 const data=id=>library.find(t=>t.id===id)||library[0]
 const action=(name,body,cls='',val='',label='')=>`<button type="button" class="${cls}" data-action="${name}" data-val="${esc(val)}" ${label?'aria-label="'+esc(label)+'" title="'+esc(label)+'"':''}>${body}</button>`
 const ic=(a,n,label,val='',cls='')=>action(a,I(n),'iconbtn '+cls,val,label)
-const navLinks=[['create','Create'],['templates','Templates'],['projects','My projects'],['pricing','Pricing']]
+const navLinks=[['create','Create'],['motion','Motion Lab'],['templates','Templates'],['projects','My projects'],['pricing','Pricing']]
 const links=()=>navLinks.map(([path,name])=>`<a href="#${path}" class="${page()===path?'active':''}">${name}</a>`).join('')
 const page=()=>location.hash.slice(1).split('/')[0]||'create'
 const logo=`<a href="#create" class="wordmark"><img src="assets/mark.svg" width="36" height="36" alt="">ReelCraft<span>Studio</span></a>`
@@ -61,7 +63,7 @@ function composer(){
     ${action('choose',I(({'9:16':'phone','1:1':'square','16:9':'wide'})[ratio],16)+ratio+I('down',14),'choice','ratio')}
     ${mode==='Code'?'':action('choose',I('clock',16)+duration+I('down',14),'choice','duration')}</div>
     ${action('generate',I(mode==='Code'?'code':'sparkle',19)+`<span>${mode==='Code'?'Open editor':'Create reel'}</span>`,'primary generate')}</div>`
-  $('#examples').innerHTML=mode==='Voiceover'?'MP3, M4A or WAV · Audio stays on your device':mode==='Code'?'HTML + GSAP · Only run code you trust':action('example',I('shuffle',16)+'Try an example','textbtn')
+  $('#examples').innerHTML=mode==='Voiceover'?'MP3, M4A or WAV · Audio stays on your device':mode==='Code'?'HTML + GSAP · Only run code you trust':action('example',I('shuffle',16)+'Try an example','textbtn')+'<a class="ml-mobile-link" href="#motion">'+I('layers',16)+' Motion Lab</a>'
 }
 function templateCard(t){
   return `<article class="template">
@@ -108,7 +110,7 @@ function projectCard(p){
   const code=p.kind==='code'||(!p.kind && p.code?.trim())
   const thumbnail=code
     ? `<span class="project-code">${I('code',25)}</span>`
-    : `<img src="${esc(source(visual(p.scenes[0]))||data(p.scenes[0].art).src)}" alt="">`
+    : poster(p.scenes[0],esc)
   const duration=code?p.duration:p.scenes.reduce((sum,s)=>sum+s.sec,0)
   const details=[code?'HTML / GSAP':p.scenes.length+' scenes',p.ratio,duration?time(Math.round(duration)):''].filter(Boolean).join(' · ')
   const label=thumbnail+`<span><b>${esc(p.name)}</b><small>${esc(details)}</small></span>`
@@ -120,8 +122,9 @@ function projects(){
   <article>${action('remix',`<img src="assets/orbit.webp" alt=""><span><b>Beyond Earth</b><small>Sample project · Open a copy</small></span>`,'project','orbit')}</article></div></section>`
   for(const btn of main.querySelectorAll('[data-action=openProject]')){
     const project=state.projects.find(x=>x.id===btn.dataset.val),s=project?.scenes?.[0]
-    if(!s||!s.asset?.startsWith('media:')||!btn.querySelector('img'))continue
-    restore({assets:[],scenes:[s]}).then(()=>{if(btn.isConnected&&source(s.asset))btn.querySelector('img').src=source(s.asset)}).catch(()=>{})
+    const ref=s?.fx?.plate&&s.fx.plate!=='Photo'?s.overlay:s?.asset
+    if(!ref?.startsWith('media:')||!btn.querySelector('img'))continue
+    restore({assets:[],scenes:[s]}).then(()=>{if(btn.isConnected&&source(ref))btn.querySelector('img').src=source(ref)}).catch(()=>{})
   }
 }
 function pricing(){
@@ -243,13 +246,20 @@ function generate(){
   studio.create(t,opt)
 }
 const studio=workspace({$,I,esc,state,main,data,library,modal,close,action,ic,toast,time,save,logo})
+let disposeLab
 function render(){
+  disposeLab?.();disposeLab=null
   planning?.abort()
   close();studio.leave()
   const route=page()
   document.body.className='on-'+route
   document.title=({'create':'Create a reel','templates':'Templates','pricing':'Pricing','projects':'My projects','studio':'Editor'}[route]||'Create')+' · ReelCraft Studio'
   shell()
+  if(route==='motion'){
+    document.title='Motion Lab · ReelCraft Studio'
+    disposeLab=openLab({$,main,state,logo,I,esc,toast,save})
+    scrollTo(0,0);return
+  }
   ;({templates:gallery,projects,pricing,studio:studio.render}[route]||home)()
   scrollTo(0,0)
 }

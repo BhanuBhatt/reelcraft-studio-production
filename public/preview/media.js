@@ -36,6 +36,12 @@ export async function restore(p){
     if(file)urls.set(k,URL.createObjectURL(file))
   }))
 }
+export async function discardUpload(ref){
+  if(!ref?.startsWith('media:'))return
+  await transaction('readwrite',s=>s.delete(ref))
+  if(urls.has(ref))URL.revokeObjectURL(urls.get(ref))
+  urls.delete(ref)
+}
 export async function clearProject(id){
   const prefix='media:'+id+':'
   await transaction('readwrite',s=>s.delete(IDBKeyRange.bound(prefix,prefix+'\uffff')))

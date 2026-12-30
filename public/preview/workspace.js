@@ -3,7 +3,8 @@ import { projectName } from './code-player.js'
 import { sampleHooks } from './library.js'
 import { uid,total,start,label,motions,fonts,presets,catalog,visual,promptFor,distribute,newProject,upgrade,commit,travel,validatePatch,targetIndex,parseLocal } from './project.js'
 import { put,restore,pixels,png,source,waveform } from './media.js'
-import { paintScene,standalone,stageCSS,playSFX } from './render.js'
+import { art,file,cueCrossed } from './motion.js'
+import { player,poster,standalone,stageCSS,playSFX } from './render.js'
 import { discover,features,suggest,generateImage } from './director.js'
 
 export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic,toast,time,save,logo}){
@@ -19,11 +20,11 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
   const stamp=t=>fmt(t)+(Math.floor(t*10+.0001)%10?'.'+Math.floor(t*10+.0001)%10:'')
   const sec=n=>Number(n.toFixed(1))+'s'
   const tabs=[['Scenes','layers'],['Assets','image'],['Audio','sound'],['Code','code']]
-  let codeView,p,at=0,pos=0,panel='Scenes',frame=0,clock=0,track=null,sfxCtx=null,editorEpoch=0,job,cutout,slot='asset',flow,cloud=false
+  let surface,codeView,p,at=0,pos=0,panel='Scenes',frame=0,clock=0,track=null,sfxCtx=null,editorEpoch=0,job,cutout,slot='asset',flow,cloud=false
   let proposal=null
   const current=()=>p.scenes[at]
   const src=ref=>esc(source(ref)||'')
-  const shot=s=>src(visual(s))
+  const shot=s=>poster(s,esc)
   const isHere=n=>n===editorEpoch && !!$('.desk')
   function storeDraft(){
     state.projects=[p,...state.projects.filter(x=>x.id!==p.id)]
@@ -43,6 +44,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     editorEpoch++
     pause()
     job?.abort();job=null;flow='';track=null
+    surface?.destroy();surface=null
     codeView?.dispose();codeView=null
     cutout=null;proposal=null
     document.body.classList.remove('focus-stage')
@@ -71,6 +73,8 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
       return
     }
     upgrade(p)
+    at=Math.max(0,p.scenes.findIndex(s=>s.key===state.returnScene))
+    state.returnScene=null;pos=start(p,at)
     const n=editorEpoch
     main.innerHTML=`
       <div class="studio-top board-top">
@@ -110,11 +114,13 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
         <aside class="properties"><div class="panel-tabs"></div><div class="panel-body"></div></aside>
         <div class="mobile-tabs">${[['Director','sparkle'],...tabs].map(([name,key])=>action('panel',I(key,20)+'<span>'+name+'</span>','',name)).join('')}</div>
       </div>`
+    surface=player($('#canvas'))
     $('#askForm').onsubmit=e=>{e.preventDefault();send()}
     $('#instruction').onkeydown=e=>{
       if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}
     }
     refresh()
+    $('.scene-block.current')?.scrollIntoView({block:'nearest'})
     restore(p).then(()=>{
       if(!isHere(n))return
       setupAudio()
@@ -179,7 +185,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
   }
   function scope(){
     const s=current()
-    $('.scope').innerHTML=`<img src="${shot(s)}" alt="">Scene ${num(at+1)} · ${label(p,at)==='Hook'?'Hook':sec(s.sec)} ${s.locked?I('lock',13):''}`
+    $('.scope').innerHTML=`${shot(s)}Scene ${num(at+1)} · ${label(p,at)==='Hook'?'Hook':sec(s.sec)} ${s.locked?I('lock',13):''}`
     $('.prompt-shortcuts').innerHTML=action('hooks',I('sparkle',15)+'3 hooks','pillbtn')+action('hint',I('magic',15)+'Shorten text','pillbtn','Shorten this caption')
     if(s.art==='goat'&&!s.asset&&!s.variant&&at===0)$('.prompt-shortcuts').innerHTML+=action('hint','Mala hata do','pillbtn','Bakre ki mala hata do')
   }
@@ -203,9 +209,12 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     p.messages=p.messages.slice(-24)
     storeDraft();messages()
   }
-  function paint(){
+  function paint(showPoster=true){
     const duration=total(p),s=current()
-    paintScene($('#canvas'),{...s,captionStyle:s.captionStyle||p.captionStyle,captions:s.captions??p.captions},p.brand,p.ratio,pos-start(p,at),source(visual(s)),source(s.overlay))
+    const local=pos-start(p,at)
+    // When parked at an edit boundary show the selected scene, not its predecessor.
+    const still=showPoster&&!frame&&local<.001&&s.fx?Math.min(.98,s.sec*.55):local
+    surface.draw(p,at,still)
     $('#position').textContent=fmt(pos)+' / '+fmt(duration)
     $('#sceneCount').textContent='Scene '+num(at+1)+' / '+num(p.scenes.length)
     const seek=$('#seek');seek.max=duration;seek.value=pos
@@ -213,18 +222,20 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
   }
   function drawTracks(){
     const stripOffset=$('.strip').scrollLeft
-    $('.strip').innerHTML=p.scenes.map((s,i)=>`<button class="segment ${i===at?'current':''}" style="flex:${s.sec}" data-action="scene" data-val="${i}" aria-label="Go to scene ${i+1}"><img alt="" src="${shot(s)}"><b>${num(i+1)} ${s.locked?' · Locked':''}</b></button>`).join('')
+    $('.strip').innerHTML=p.scenes.map((s,i)=>`<button class="segment ${i===at?'current':''}" style="flex:${s.sec}" data-action="scene" data-val="${i}" aria-label="Go to scene ${i+1}">${shot(s)}<b>${num(i+1)} ${s.locked?' · Locked':''}</b></button>`).join('')
     $('.strip').scrollLeft=stripOffset
     $('.audio-track').innerHTML=action('panel',I('sound',15)+(p.voiceRef?`<span class="wave" title="${esc(p.voiceName)}">${p.peaks?p.peaks.map(v=>'<i style="height:'+Math.max(6,v)+'%"></i>').join(''):esc(p.voiceName)}</span>`:'Add voiceover'),'','Audio')
   }
-  function seek(n,manual=false){
+  function seek(n,manual=false,poster=false){
     if(manual)pause()
+    const prior=pos,priorIndex=at
     pos=Math.max(0,Math.min(total(p),n))
     let i=0,sum=0
     while(i<p.scenes.length-1&&sum+p.scenes[i].sec<=pos+.00001)sum+=p.scenes[i++].sec
+    const next=p.scenes[i]
+    if(!manual&&p.sfx&&sfxCtx&&cueCrossed(next,priorIndex===i?prior-sum:-1,pos-sum))playSFX(sfxCtx,next.fx?.cue,next.fx?.volume)
     if(i!==at){
       at=i;scope()
-      if(!manual&&p.sfx&&sfxCtx)playSFX(sfxCtx)
       $$('.segment').forEach((b,k)=>b.classList.toggle('current',k===i))
       if(panel==='Scenes'&&!manual&&!$('#sceneFind')?.value){
         const list=$$('.scene-block')
@@ -236,12 +247,12 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
       $('.scene-block.current')?.scrollIntoView({block:'nearest',inline:'nearest'})
       $('.segment.current')?.scrollIntoView({block:'nearest',inline:'nearest'})
     }
-    paint()
+    paint(poster)
   }
   const $$=selector=>[...document.querySelectorAll(selector)]
   function jump(i){
     i=Math.min(p.scenes.length-1,Math.max(0,i))
-    seek(start(p,i),true)
+    seek(start(p,i),true,true)
   }
   function playButton(on){
     const b=$('.roundplay');if(!b)return
@@ -253,7 +264,8 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     cancelAnimationFrame(frame);frame=0;track?.pause();playButton(false)
   }
   function tick(now){
-    const elapsed=(now-clock)/1000
+    const elapsed=track&&!track.paused&&!track.ended?track.currentTime:(now-clock)/1000
+    if(track&&!track.paused)clock=now-track.currentTime*1000
     seek(elapsed)
     if(pos>=total(p))pause()
     else frame=requestAnimationFrame(tick)
@@ -262,7 +274,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     if(codeView)return codeView.play()
     if(frame)return pause()
     if(pos>=total(p))seek(0,true)
-    if(p.sfx){sfxCtx??=new AudioContext();sfxCtx.resume()}
+    if(p.sfx&&window.AudioContext){sfxCtx??=new AudioContext();sfxCtx.resume();if(pos-start(p,at)<.001&&cueCrossed(current(),-1,0))playSFX(sfxCtx,current().fx?.cue,current().fx?.volume)}
     if(track&&!(pos>=track.duration)){
       track.currentTime=pos;track.play().catch(()=>toast('Could not play the voiceover.'))
     }
@@ -287,25 +299,25 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
         const timestamp=stamp(offset);offset+=s.sec
         return `<article class="scene-block ${s.locked?'locked':''} ${i===at?'current':''}">
           <button class="shot" data-action="scene" data-val="${i}">
-            <img src="${shot(s)}" alt="">
+            ${shot(s)}
             <span><small>${label(p,i)} · ${timestamp} – ${stamp(offset)}</small><b>${esc(s.text)||'Untitled'}</b></span>
           </button>
           <div class="scene-actions">
             ${icon('lock',s.locked?'lock':'unlock',(s.locked?'Unlock':'Lock')+' scene '+(i+1),i)}
             ${icon('more','more','Options for scene '+(i+1),i)}
           </div>
-          ${at===i&&!s.locked?`<div class="quick">${action('panel',I('sparkle',14)+'Edit','', 'Director')}${action('panel',I('image',14)+'Replace','','Assets')}${action('panel',I('tune',14)+'Adjust','','Adjust')}</div>`:''}
+          ${at===i&&!s.locked?`<div class="quick">${action('motionLab',I('layers',14)+'Motion','', '', 'Motion Lab')}${action('panel',I('image',14)+'Replace','','Assets')}${action('panel',I('tune',14)+'Adjust','','Adjust')}</div>`:''}
         </article>`
       }).join('')}</div>
       ${action('addScene',I('plus',16)+'Add scene','outline full')}`
   }
   function assetsPanel(){
     const s=current()
-    const list=[...p.assets,...(s.art==='goat'?[{name:'Goat · No garland',ref:'assets/plain-goat.webp'}]:[]),
+    const list=[...p.assets,...art.map(a=>({ref:file(a),name:a})),...(s.art==='goat'?[{name:'Goat · No garland',ref:'assets/plain-goat.webp'}]:[]),
       ...[0,1,2].flatMap(j=>library.map(t=>({ref:catalog(t.id,j),name:t.name+' '+(j+1)})))]
     return `<div class="row heading"><h3>Assets</h3>${action('cutout',I('cut',15)+'Cutout','tiny')}</div>
       <div class="layer-choice">${action('slot','Background',slot==='asset'?'current':'','asset')}${action('slot','Overlay',slot==='overlay'?'current':'','overlay')}</div>
-      ${slot==='overlay'&&s.overlay?`<div class="split"><label>Size %<input id="scale" type="number" min="10" max="150" value="${s.scale||75}"></label><label>Top %<input id="y" type="number" min="5" max="95" value="${s.y||43}"></label></div>${action('dropProp','Remove overlay','textbtn')}`:''}
+      ${slot==='overlay'&&s.overlay?`<div class="split"><label>Size %<input id="scale" type="number" min="10" max="150" value="${s.scale||(s.fx?74:75)}"></label><label>Top %<input id="y" type="number" min="5" max="95" value="${s.y||(s.fx?51:43)}"></label></div>${action('dropProp','Remove overlay','textbtn')}`:''}
       <div class="asset-tools">${action('uploadImage',I('upload',16)+'Upload','outline')}${action('prompt',I('sparkle',16)+'AI image','outline')}</div>
       ${features().image&&slot==='asset'&&p.scenes.length>1?action('batchDialog',I('sparkle',14)+'Generate for multiple scenes','textbtn full'):''}
       <small>Choose an image to replace the ${slot==='asset'?'background':'overlay'} in scene ${at+1}.</small>
@@ -314,6 +326,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
   function adjustPanel(){
     const s=current()
     return `${action('panel',I('left',16)+'All scenes','textbtn','Scenes')}<h3>Scene ${num(at+1)}</h3>
+      ${action('motionLab',I('layers',16)+'Motion Lab','outline full')}
       <label>On-screen text<textarea id="line" rows="3">${esc(s.text)}</textarea></label>
       <div class="split"><label>Motion<select id="motion">${options(motions,s.motion)}</select></label><label>Time (s)<input id="duration" type="number" value="${s.sec}" step="0.1" min="0.5" max="3600"></label></div>
       <div class="divider"></div>${switches('captions','Captions',s.captions??p.captions)}
@@ -330,8 +343,8 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
       <label>Voice volume <span id="percent">${p.volume}%</span><input type="range" id="volume" value="${p.volume}" min="0" max="100"></label>
       ${action('sync',I('clock',16)+'Match narration length','outline full')}
       <small>Scales unlocked scene durations to fit the audio.</small>
-      <div class="divider"></div>${switches('sfx','Transition SFX',p.sfx)}
-      <small>Play a short whoosh on scene changes.</small>`
+      <div class="divider"></div>${switches('sfx','Scene sound effects',p.sfx)}
+      <small>Set a sound, its timing and its level in Motion Lab → Sound.</small>`
   }
   function renderPanel(){
     const body=$('.panel-body')
@@ -365,7 +378,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
   function insert(copy=false){
     close()
     const key=uid(),s=current()
-    const add=copy?{...s,key,locked:false}:{key,text:'A new scene',art:s.art,variant:0,sec:4,motion:'Push in',locked:false}
+    const add=copy?{...s,key,locked:false}:{key,text:'A new scene',art:s.art.startsWith('m-')?'m-alps':s.art,variant:0,sec:4,motion:'Push in',fx:{plate:'Photo',type:'Word rise',cue:'Whoosh'},locked:false}
     panel='Scenes'
     change(copy?'Duplicate scene':'New scene',[{add,to:at+1}],{focus:key})
     $('.scene-block.current')?.scrollIntoView({block:'nearest'})
@@ -380,14 +393,22 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
   function asset(ref){
     if(!ref)return
     const name=p.assets.find(a=>a.ref===ref)?.name||ref.split('/').pop()
-    return patch('Replace '+(slot==='asset'?'image':'overlay'),{[slot]:ref,...(slot==='asset'?{assetName:name}:{})})
+    return patch('Replace '+(slot==='asset'?'image':'overlay'),{[slot]:ref,...(slot==='asset'?{assetName:name,...(current().fx?{fx:{...current().fx,plate:'Photo'}}:{})}:{})})
+  }
+  function assetBackground(name){
+    patch('Alternate visual',{asset:file(name),assetName:name,fx:{...current().fx,plate:'Photo'}})
   }
   function regenerate(){
     close()
     if(current().locked)return toast('Unlock the scene first.')
     const s=current()
     const variant=((s.variant||0)+1)%3
-    patch('Alternate visual',{asset:null,assetName:null,variant})
+    if(s.art.startsWith('m-')){
+      const photos=art.slice(4)
+      assetBackground(photos[(photos.indexOf((s.asset||visual(s)).split('m-').pop().split('.')[0])+1)%photos.length])
+      return
+    }
+    patch('Alternate visual',{asset:null,assetName:null,variant,...(s.fx?{fx:{...s.fx,plate:'Photo'}}:{})})
     toast('Switched to a library variation')
   }
   async function ingest(files,kind='Upload'){
@@ -520,7 +541,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
   }
   function batchDialog(){
     pause()
-    const candidates=p.scenes.filter(s=>!s.locked&&!s.asset&&s.text.trim())
+    const candidates=p.scenes.filter(s=>!s.locked&&!s.asset&&(!s.fx?.plate||s.fx.plate==='Photo')&&s.text.trim())
     if(!candidates.length)return toast('Every scene has a custom image, an empty caption or a lock.')
     const count=Math.min(candidates.length,features().remainingImages)
     if(!count)return toast('No image requests left.')
@@ -641,6 +662,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
       const on=$('.coding').classList.toggle('show-source')
       $('[data-action=fullCode]').setAttribute('aria-label',on?'Show preview':'Expand editor')
     },
+    motionLab:()=>{pause();if(!current().locked)location.hash='motion/'+p.id+'/'+current().key},
     openProject,play,panel:openPanel,scene:v=>jump(+v),previous:()=>jump(at-1),next:()=>jump(at+1),
     undo:()=>history(false),redo:()=>history(true),history:versionList,restore:v=>{close();history(false,+v)},
     leftSide:()=>$('.desk').classList.toggle('hide-left'),rightSide:()=>$('.desk').classList.toggle('hide-right'),

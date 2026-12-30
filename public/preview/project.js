@@ -4,7 +4,8 @@ export const uid=()=>crypto.randomUUID()
 export const total=p=>p.scenes.reduce((n,s)=>n+s.sec,0)
 export const start=(p,i)=>p.scenes.slice(0,i).reduce((n,s)=>n+s.sec,0)
 export const label=(p,i)=>i===0?'Hook':i===p.scenes.length-1?'Outro':'Scene '+String(i+1).padStart(2,'0')
-export const motions=['Push in','Pull back','Pan left','Pan right','Still']
+import { cameras } from './motion.js'
+export const motions=cameras
 export const fonts=['Bebas Neue','DM Sans','Fraunces']
 export const presets=['Highlight','Classic','Boxed']
 export const catalog=(id,variant=0)=>'assets/'+id+(variant?'-'+variant:'')+'.webp'
@@ -38,7 +39,7 @@ export function newProject(t,options,brand){
   const sample=lines.join(' ')===t.lines.join(' ')?t.id:''
   const times=options.times|| (sample?distribute(length,lines.map(()=>'')):distribute(length,lines))
   return {id:uid(),kind:'storyboard',schema:2,revision:0,name,ratio,sample,brand:{...brand},captions:true,captionStyle:'Highlight',volume:80,sfx:false,code:'',assets:[],
-    scenes:lines.map((text,i)=>({key:uid(),art:t.id,variant:i%3,text,sec:times[i],prompt:options.prompts?.[i]||'',motion:motions[i%3],locked:false}))}
+    scenes:lines.map((text,i)=>({key:uid(),art:t.id,variant:i%3,text,...(!sample?{fx:{type:['Word rise','Line mask','Focus'][i%3],cut:i%3===1?'Curtain':'Cut',cue:'Whoosh',plate:'Photo'}}:{}),sec:times[i],prompt:options.prompts?.[i]||'',motion:motions[i%3],locked:false}))}
 }
 export function upgrade(p){
   p.kind='storyboard';p.schema=2;p.revision??=0;p.assets??=[]
@@ -138,6 +139,7 @@ export function parseLocal(input,s){
   if(seconds)patch.sec=+seconds[1]
   const movements={'Push in':/push in|zoom in|paas lao/,'Pull back':/zoom out|pull back/,'Pan left':/pan left|left pan/,'Pan right':/pan right|right pan/,Still:/still|no motion|stop motion|static/}
   for(const [motion,re] of Object.entries(movements))if(re.test(q))patch.motion=motion
+  for(const name of motions.slice(5))if(q.includes(name.toLowerCase()))patch.motion=name
   const colors={red:'#ff4444',blue:'#38a5ff',yellow:'#ffd43d',orange:'#ff5a27',white:'#ffffff',green:'#60ec9b',pink:'#ff72ca',purple:'#ba9bff',laal:'#ff4444',peela:'#ffd43d'}
   const color=q.match(/#[a-f0-9]{6}/)?.[0]||Object.entries(colors).find(([k])=>q.split(/\W+/).includes(k))?.[1]
   if(color)patch.color=color

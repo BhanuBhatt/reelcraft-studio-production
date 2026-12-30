@@ -31,3 +31,16 @@ The preview uses a sandboxed iframe and includes [GSAP 3.12.5](https://github.co
 
 Code projects use the browser’s existing draft storage. A draft from before this update may need its original source pasted again if the old 60,000-character limit truncated it.
 
+
+## Motion Lab
+
+Open `/preview/#motion` and choose **Play all** for the 12-scene study. Turn on sound with the speaker button. Each preset has its own temporary edits while the lab is open. Choose **Open in editor** to save the active scene as a local project, or **Edit full reel** during the combined preview to save all twelve. Reloading the lab resets unsaved studies. The download button exports the active preview as standalone HTML.
+
+For a project you already have, choose **Scenes → Motion** on an unlocked scene. Test a look, adjust its settings, then use **Apply to scene**. The original images, wording and length stay in place unless you change those fields yourself. Use Undo in the editor to reverse the edit. The first scene has no incoming transition. The lab can preview individual studies against the preceding study.
+
+- **Motion** controls the camera, layout, type animation, foreground animation, incoming transition, timing, and grain. Object movement needs a foreground layer.
+- **Content** controls copy, labels, artwork and graphics. Add a cutout or upload an image. The editor's Assets panel also has a white-background cutout tool. Bars and lines accept 2–16 comma-separated values. A counter accepts an end or a start and end. Enter 10000 for ten thousand. Route draws an illustrative line with two labels. Use Set start or Set end and tap the preview to position each point on your own map. The camera pauses during placement. The curve is illustrative and does not calculate a geographic path.
+- **Sound** offers four synthesized cues and a per-scene gain and position. For Drop, Sync to landing follows the object's first contact as its entrance speed changes. The editor's Audio tab has the master switch, voiceover, and duration fitting. Voiceover matching scales time by scene, without speech recognition.
+- With focus outside form controls, Space toggles playback and the arrows step by 1/60 s. Reduced-motion users can start the preview manually.
+
+The editor, lab and exported GSAP player share the sampler in `motion.js`. All sample images and fonts ship locally. No provider key is needed. The lab edits storyboard data. Handwritten HTML stays in the separate sandboxed code mode. Run `node --test tests/*.test.mjs` for the whole preview test suite.
