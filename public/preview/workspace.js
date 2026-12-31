@@ -1,3 +1,4 @@
+import {extras,variants,localDirection,syncCounter} from './direction.js'
 import { codeWorkspace } from './code-workspace.js'
 import { projectName } from './code-player.js'
 import { sampleHooks } from './library.js'
@@ -51,7 +52,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
   }
   async function create(t,options={}){
     const epoch=editorEpoch
-    const next=upgrade(newProject(t,{ratio:state.ratio,...options},state.brand))
+    const next=options.project||upgrade(newProject(t,{ratio:state.ratio,...options},state.brand))
     if(options.voice){
       try {
         next.voiceRef=await put(options.voice.file,next.id)
@@ -155,6 +156,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     const key=opts.focus||current().key
     const n=at
     try{
+      if(p.direction)ops=ops.map(o=>o.set?.text!==undefined?{...o,set:syncCounter(p.scenes.find(s=>s.key===o.key),o.set)}:o)
       if(!commit(p,desc,ops,opts))return false
       const index=p.scenes.findIndex(s=>s.key===key)
       at=index<0?Math.min(n,p.scenes.length-1):index
@@ -194,12 +196,14 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     s.innerHTML=`<div class="welcome"><div class="byline">${I('sparkle',17)} ReelCraft</div>
       <p>${p.sample?'Your template is ready.':'Your first cut is ready.'} Select a scene and tell me what to change.</p>
       <details class="steps"><summary>${I('check',16)} ${p.scenes.length} scenes · ${fmt(total(p))} ${I('down',15)}</summary>
-        <div>${I('check',15)} Split the storyboard</div>
+        ${p.direction?`<div>${I('check',15)} Initial cut · ${esc(p.direction.engine)}</div>
+        <div>${I('check',15)} ${esc(p.direction.timing)}</div>
+        <div>${I('check',15)} ${p.direction.checks} frames checked before editing</div>`:`<div>${I('check',15)} Split the storyboard</div>
         <div>${I('check',15)} Set scene timings</div>
         <div>${I('check',15)} Linked the visuals</div>
-        <div>${I('check',15)} Built the preview</div>
+        <div>${I('check',15)} Built the preview</div>`}
       </details>
-      <small>Try “Scene 2 zoom in” or “Text yellow kar do”.</small></div>`
+      <small>${p.direction?'Try “Scene 2 slow reveal” or “Scene 3 SFX off”.':'Try “Scene 2 zoom in” or “Text yellow kar do”.'}</small></div>`
       +p.messages.map(m=>`<div class="chat-line ${m.user?'mine':'reply'}">${m.user?'':'<div class="byline">'+I('sparkle',15)+' Director</div>'}${esc(m.text)}${m.action?action(m.action,esc(m.label),'outline full',m.value||''):''}</div>`).join('')
       +(flow?`<div class="chat-line reply" role="status">${esc(flow)} ${action('cancel',I('close',14)+'Cancel','textbtn')}</div>`:'')
     if(p.messages.length||flow)s.scrollTop=s.scrollHeight
@@ -300,7 +304,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
         return `<article class="scene-block ${s.locked?'locked':''} ${i===at?'current':''}">
           <button class="shot" data-action="scene" data-val="${i}">
             ${shot(s)}
-            <span><small>${label(p,i)} · ${timestamp} – ${stamp(offset)}</small><b>${esc(s.text)||'Untitled'}</b></span>
+            <span><small>${s.direction?num(i+1)+' · '+esc(s.direction.intent):label(p,i)} · ${timestamp} – ${stamp(offset)}</small><b>${esc(s.text)||(s.direction?.intent==='Pause'?'Silent gap':'Untitled')}</b></span>
           </button>
           <div class="scene-actions">
             ${icon('lock',s.locked?'lock':'unlock',(s.locked?'Unlock':'Lock')+' scene '+(i+1),i)}
@@ -313,7 +317,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
   }
   function assetsPanel(){
     const s=current()
-    const list=[...p.assets,...art.map(a=>({ref:file(a),name:a})),...(s.art==='goat'?[{name:'Goat · No garland',ref:'assets/plain-goat.webp'}]:[]),
+    const list=[...p.assets,...extras.map((a,i)=>({ref:catalog(a),name:['Empty wallet','Voter','Assembly'][i]})),...art.map(a=>({ref:file(a),name:a})),...(s.art==='goat'?[{name:'Goat · No garland',ref:'assets/plain-goat.webp'}]:[]),
       ...[0,1,2].flatMap(j=>library.map(t=>({ref:catalog(t.id,j),name:t.name+' '+(j+1)})))]
     return `<div class="row heading"><h3>Assets</h3>${action('cutout',I('cut',15)+'Cutout','tiny')}</div>
       <div class="layer-choice">${action('slot','Background',slot==='asset'?'current':'','asset')}${action('slot','Overlay',slot==='overlay'?'current':'','overlay')}</div>
@@ -386,6 +390,11 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
   function hooks(){
     const s=p.scenes[0]
     if(s.locked)return toast('Unlock the hook first.')
+    if(s.direction){
+      if(!s.text)return toast('The first scene is a silent gap. Choose a speaking scene in Motion Lab.')
+      const list=variants(s)
+      return modal('Choose an opening','<p>Change only the first shot. Keep your words and timing.</p><div class="dr-looks">'+list.map((v,i)=>action('shotHook',shot({...s,...v.fields})+'<span>'+(i?v.name:'Current')+'</span>',i?'':'chosen',i)).join('')+'</div>')
+    }
     const alt=sampleHooks[p.sample]||['Look closer. '+s.text,'Here’s the twist. '+s.text]
     const lines=[s.text,...[...alt,...(p.sample?[data(p.sample).lines[0]]:[])].filter(x=>x!==s.text).slice(0,2)]
     modal('Choose an opening',`<p>Only the text in your first scene changes.</p><div class="stylelist">${lines.map((line,i)=>action('setHook',`<span class="hooknum">0${i+1}</span>${esc(line)}`,'hook',line)).join('')}</div>`)
@@ -403,6 +412,12 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     if(current().locked)return toast('Unlock the scene first.')
     const s=current()
     const variant=((s.variant||0)+1)%3
+    if(s.art.startsWith('d-')||s.art==='plain-goat'){
+      const choices=s.art==='d-wallet'?['d-wallet','coin-1','coin-2']:s.art==='plain-goat'?['plain-goat','goat','goat-1']:['d-vote','goat-2','d-assembly']
+      const index=choices.map(a=>catalog(a)).indexOf(visual(s))
+      const name=choices[(index+1)%choices.length]
+      return patch('Alternate visual',{asset:catalog(name),assetName:name,fx:{...s.fx,plate:'Photo'}})
+    }
     if(s.art.startsWith('m-')){
       const photos=art.slice(4)
       assetBackground(photos[(photos.indexOf((s.asset||visual(s)).split('m-').pop().split('.')[0])+1)%photos.length])
@@ -513,6 +528,12 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     const s=current()
     if(s.locked)return say('Scene '+(index+1)+' is locked. Unlock it to continue.',{action:'unlockKey',value:s.key,label:'Unlock scene'})
     if(/\bhooks?\b/i.test(input)&&/3|three|option|suggest|ideas/i.test(input))return hooks()
+    const motionEdit=localDirection(s,input)
+    if(motionEdit){
+      if(!at&&motionEdit.fx.cut!==s.fx.cut)return say('The first shot has no incoming transition. Try a later scene.')
+      const changed=patch('Adjust motion',motionEdit)
+      return say(changed?'Updated motion in scene '+(index+1)+'. Your words and timing are unchanged.':'This shot already uses those settings.')
+    }
     if(/mala|garland|माला/i.test(input)&&/hata|ht[aao]|without|remove|हटा/i.test(input)&&s.art==='goat'&&!s.variant&&!s.asset){
       patch('Use goat without garland',{asset:'assets/plain-goat.webp',assetName:'Goat without garland'})
       return say('Used the no-garland photo from the library in scene '+(at+1)+'. Motion and timing are unchanged.')
@@ -673,6 +694,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     lock:v=>{close();const s=p.scenes[+v];if(s)change(s.locked?'Unlock scene':'Lock scene',[{key:s.key,set:{locked:!s.locked}}],{allowLock:true})},
     addScene:()=>insert(),duplicate:()=>insert(true),remove:()=>{close();change('Delete scene',[{key:current().key,remove:true}])},
     move:v=>{close();change('Move scene',[{key:current().key,to:at+(+v)}])},more,regenerate,
+    shotHook:v=>{close();jump(0);if(+v)patch('Change opening shot',variants(current())[+v].fields)},
     hooks,setHook:v=>{close();jump(0);patch('Switch hook',{text:v,prompt:''})},
     slot:v=>{slot=v;renderPanel()},dropProp:()=>patch('Remove overlay',{overlay:null}),
     asset,uploadImage:()=>{close();$('#image').click()},cutout:()=>cut(),cutFile:()=>$('#cutFile').click(),

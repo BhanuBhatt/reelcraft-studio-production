@@ -1,3 +1,4 @@
+import {syncCounter} from './direction.js'
 import {player,standalone,playSFX} from './render.js'
 import {cameras,lettering,objects,cuts,graphics,layouts,sounds,plates,art,file,effect,makeRenderer,compose,locate,cueOffset,cueCrossed} from './motion.js'
 import {recipes,example,applyLook} from './motion-presets.js'
@@ -216,6 +217,11 @@ export function openLab({$,main,state,logo,I,esc,toast,save}){
   function change(values,k='',preview=false,rebuild=false){
     leaveReel();stop();snapshot(k)
     const next={...s,fx:{...s.fx}}
+    if(s.direction&&'text' in values){
+      const auto=syncCounter(s,values)
+      if(auto.fx)next.fx=auto.fx
+    }
+    if(['values','unit','chart'].some(field=>field in values))next.fx.autoCounter=false
     for(const [key,value] of Object.entries(values)){
       if(rootFields.has(key))next[key]=value
       else next.fx[key]=value
@@ -362,11 +368,22 @@ export function openLab({$,main,state,logo,I,esc,toast,save}){
     if(!el.validity.valid||el.type==='number'&&!el.value)return
     if(el.type==='range')el.parentElement.querySelector('output').textContent=el.value+el.dataset.unit
     const v=numberFields.has(k)?+el.value:el.value
-    change({[k]:v},k);validate();if(k==='cueAt')cueLabel()
+    change({[k]:v},k)
+    if(k==='text'&&s.fx.autoCounter){
+      for(const field of ['chart','values','unit']){
+        const target=fields.querySelector('[data-field='+field+']')
+        if(target)target.value=s.fx[field]
+      }
+    }
+    validate();if(k==='cueAt')cueLabel()
   }
   holder.onchange=e=>{
     if(pin)setPin()
     const el=e.target,k=el.dataset.field
+    if(k==='text'&&s.fx.autoCounter&&section==='Content'){
+      const hasData=!!fields.querySelector('[data-field=values]')
+      if(hasData!==(s.fx.chart==='Counter'))controls()
+    }
     if(el.closest('.ml-aspect')){
       project.ratio=el.value
       if(all)playlist.ratio=el.value

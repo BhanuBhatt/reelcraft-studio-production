@@ -3,13 +3,14 @@
 import {createServer} from 'node:http'
 import {readFile} from 'node:fs/promises'
 import {pathToFileURL} from 'node:url'
-import {checkPlan,planRules} from '../public/preview/director.js'
+import {briefRules,validateBrief} from '../public/preview/direction.js'
+import {checkPlan,planRules,canDirect} from '../public/preview/director.js'
 import {motions,validatePatch} from '../public/preview/project.js'
 
 const base=new URL('../public/preview/',import.meta.url)
 const types={html:'text/html',css:'text/css',js:'text/javascript',woff:'font/woff',webp:'image/webp',svg:'image/svg+xml',png:'image/png',jpg:'image/jpeg'}
 const ratioList=['9:16','1:1','16:9']
-const rules='Edit only the selected scene as instructed. Keep language, timing and movement unless explicitly changed. Return a JSON object of changed fields only. Allowed keys are text (string), sec (number), color (#rrggbb), motion (Push in, Pull back, Pan left, Pan right, Still), captions (boolean). Never include HTML, code, other scenes, or commentary.'
+const rules='Edit only the selected scene as instructed. Keep language, timing and movement unless explicitly changed. Return a JSON object of changed fields only. Allowed keys are text (string), sec (number), color (#rrggbb), motion (Push in, Pull back, Pan left, Pan right, Still, Dolly, Rack focus, Handheld, Crash zoom, Parallax), captions (boolean). Never include HTML, code, other scenes, or commentary.'
 function requireInput(ok,code=400){
   if(!ok)throw Object.assign(Error('Cannot process the request.'),{code})
 }
@@ -53,10 +54,15 @@ export function createDirector(env={},request=fetch){
       requireInput(typeof image==='string'&&image.startsWith('iVBORw0KGgo')&&image.length<32000000,502)
       return {image}
     }
-    requireInput(action==='plan_story'||action==='update_scene')
+    requireInput(['plan_story','update_scene','direct_shots'].includes(action))
     requireInput(chat,403)
     let data,system,scene
-    if(action==='update_scene'){
+    if(action==='direct_shots'){
+      const {lines,style,ratio}=body
+      requireInput(ratioList.includes(ratio)&&Array.isArray(lines)&&lines.every(t=>typeof t==='string')&&canDirect(lines))
+      data={style:bounded(style,64),ratio,lines:lines.map((text,id)=>({id,text}))}
+      system=briefRules
+    }else if(action==='update_scene'){
       const c=body.context,s=c?.scene
       requireInput(s&&motions.includes(s.motion)&&Number.isFinite(s.sec)&&ratioList.includes(c.ratio))
       requireInput(typeof s.text==='string'&&s.text.length<=8000&&/^#[\da-f]{6}$/i.test(s.color))
@@ -71,8 +77,9 @@ export function createDirector(env={},request=fetch){
     requireInput(remainingText>0,429)
     remainingText--
     const response=await call(chat,textKey,{model:env.AZURE_CHAT_DEPLOYMENT,messages:[{role:'system',content:system},{role:'user',content:JSON.stringify(data)}],
-      response_format:{type:'json_object'},max_completion_tokens:scene?512:1800},signal,60000)
+      response_format:{type:'json_object'},max_completion_tokens:scene?512:action==='direct_shots'?Math.min(4800,400+body.lines.length*265):1800},signal,60000)
     const result=JSON.parse(response.choices[0].message.content)
+    if(action==='direct_shots')return {shots:validateBrief(result,body.lines)}
     if(!scene)return {scenes:checkPlan(result)}
     const fields=validatePatch({scenes:[scene]},scene.key,result)
     return {fields}

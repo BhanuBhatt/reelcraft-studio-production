@@ -1,3 +1,5 @@
+import {cutRoom} from './cut-room.js'
+import {splitScript,demoScript} from './direction.js'
 import { icon as I } from './icons.js'
 import { library, styles, topics, plans, faq } from './library.js'
 import { discover,storyboard } from './director.js'
@@ -63,7 +65,7 @@ function composer(){
     ${action('choose',I(({'9:16':'phone','1:1':'square','16:9':'wide'})[ratio],16)+ratio+I('down',14),'choice','ratio')}
     ${mode==='Code'?'':action('choose',I('clock',16)+duration+I('down',14),'choice','duration')}</div>
     ${action('generate',I(mode==='Code'?'code':'sparkle',19)+`<span>${mode==='Code'?'Open editor':'Create reel'}</span>`,'primary generate')}</div>`
-  $('#examples').innerHTML=mode==='Voiceover'?'MP3, M4A or WAV · Audio stays on your device':mode==='Code'?'HTML + GSAP · Only run code you trust':action('example',I('shuffle',16)+'Try an example','textbtn')+'<a class="ml-mobile-link" href="#motion">'+I('layers',16)+' Motion Lab</a>'
+  $('#examples').innerHTML=mode==='Voiceover'?'MP3, M4A or WAV · Audio stays on your device':mode==='Code'?'HTML + GSAP · Only run code you trust':action('example',I('shuffle',16)+'Try an example','textbtn')+'<a class="ml-mobile-link" href="#motion">'+I('layers',16)+' Motion Lab</a><a href="#director" class="dr-demo">'+I('play',13,true)+'Director demo</a>'
 }
 function templateCard(t){
   return `<article class="template">
@@ -160,7 +162,12 @@ function addVoice(file){
   state.mode='Voiceover';state.voice=voice;composer()
 }
 // Ideas are reviewed before project creation. A manual outline always works offline.
-let planning
+let planning,disposeCut,recentCut
+function startCut(options){
+  recentCut={ratio:state.ratio,style:styles[state.style],brand:{...state.brand},...options}
+  close()
+  location.hash='director/draft'
+}
 async function planIdea(t,opt,topic){
   const key=planning=new AbortController()
   modal('Plan your reel','<p class="progress-note" id="modelCheck">Checking available tools…</p>')
@@ -175,7 +182,7 @@ async function planIdea(t,opt,topic){
     const form=()=>{
       const labels=['Opening hook','Main point','Payoff']
       const fields=rows.map((s,i)=>'<label><small>'+String(i+1).padStart(2,'0')+' · '+(rows.length===3?labels[i]:i===0?'Opening hook':i===rows.length-1?'Payoff':'Scene')+'</small><textarea maxlength="8000" placeholder="Write a line or leave blank">'+esc(s.text)+'</textarea></label>').join('')
-      modal('Review storyboard','<p>'+(items.some(s=>s.prompt)?'Review your AI draft.':'Manual draft · Add a line for each scene.')+' Blank scenes are skipped.</p><div class="review-lines">'+fields+'</div><button class="textbtn" id="addOutline">'+I('plus',14)+'Add scene</button><button class="primary full" id="makePlan">Open in editor '+I('right',16)+'</button>')
+      modal('Review storyboard','<p>'+(items.some(s=>s.prompt)?'Review your AI draft.':'Manual draft · Add a line for each scene.')+' Blank scenes are skipped.</p><div class="review-lines">'+fields+'</div><button class="textbtn" id="addOutline">'+I('plus',14)+'Add scene</button><button class="primary full" id="makePlan">Plan shots '+I('right',16)+'</button>')
       const read=()=>[...dlg.querySelectorAll('.review-lines textarea')].map((el,i)=>({text:el.value.trim(),prompt:el.value.trim()===rows[i].text?rows[i].prompt:''}))
       $('#addOutline').onclick=()=>{
         rows.splice(0,rows.length,...read(),{text:'',prompt:''})
@@ -184,7 +191,7 @@ async function planIdea(t,opt,topic){
       $('#makePlan').onclick=()=>{
         const draft=read().filter(r=>r.text)
         if(!draft.length)return toast('Write an opening line first.')
-        close();studio.create(t,{...opt,lines:draft.map(r=>r.text),prompts:draft.map(r=>r.prompt)})
+        startCut({...opt,lines:draft.map(r=>r.text),prompts:draft.map(r=>r.prompt)})
       }
     }
     form()
@@ -200,7 +207,7 @@ async function planIdea(t,opt,topic){
     const phase=n=>progress.innerHTML=steps.map((s,i)=>'<div class="step-item '+(i<n?'':i===n?'active':'pending')+'">'+I(i<n?'check':i===n?'repeat':'clock',16)+s+'</div>').join('')
     phase(1)
     try{
-      const result=await storyboard(topic,t.style,state.ratio,opt.length,key.signal,!models.local)
+      const result=await storyboard(topic,styles[state.style],state.ratio,opt.length||t.length,key.signal,!models.local)
       if(!valid()||!progress.isConnected)return
       phase(3)
       review(result)
@@ -212,15 +219,17 @@ async function planIdea(t,opt,topic){
   }
 }
 function makeNarration(t,opt){
-  modal('Match your narration','<p>Paste the transcript or SRT for your recording. SRT timestamps take priority. Plain text is timed by word count.</p><label>Transcript <textarea id="transcript" class="voice-text" placeholder="Paste your lines or leave blank to write later…">'+esc(state.draft.Script)+'</textarea></label><button id="beginVoice" class="primary full">Build storyboard</button>')
+  modal('Match your narration','<p>Paste the transcript or SRT for your recording. SRT timestamps take priority. Plain text uses reading pace and pauses in the audio.</p><label>Transcript <textarea id="transcript" class="voice-text" placeholder="Paste your lines or leave blank to write later…">'+esc(state.draft.Script)+'</textarea></label><button id="beginVoice" class="primary full">Plan shots</button>')
   $('#beginVoice').onclick=()=>{
     const text=$('#transcript').value.trim()
     const timed=fromSRT(text)
     if(text.includes('-->')&&!timed)return toast('Check for overlapping or invalid SRT timestamps.')
-    const lines=timed?.lines||(text?cut(text):['','',''])
-    if(!lines.length)return toast('Paste a transcript or leave the box empty.')
-    close()
-    studio.create(t,{...opt,lines,times:timed?.times,length:state.duration==='Auto'&&opt.voice.duration?opt.voice.duration:opt.length})
+    if(!text){close();return studio.create(t,{...opt,lines:['','',''],length:opt.voice.duration||opt.length||12})}
+    try{
+      const lines=timed?.lines||splitScript(text)
+      state.draft.Script=text
+      startCut({...opt,lines,times:timed?.times,length:opt.voice.duration})
+    }catch(e){toast(e.message)}
   }
 }
 
@@ -236,18 +245,22 @@ function generate(){
   const t=state.custom?data(state.custom):matching.includes(chosen)?chosen:matching[0]
   const timed=mode==='Script'?fromSRT(value):null
   if(mode==='Script'&&value.includes('-->')&&!timed)return toast('Check for overlapping or invalid SRT timestamps.')
-  const lines=timed?.lines||(mode==='Script'?cut(value):chosen.lines)
-  const name=mode==='Voiceover'?voice.name:value.slice(0,70)
-  const length=duration==='Auto'?(mode==='Voiceover'&&voice.duration?Math.round(voice.duration):mode==='Script'?Math.max(4,Math.round(value.split(/\s+/).length/2.6)):t.length):parseInt(duration)
+  let lines
+  try{lines=timed?.lines||(mode==='Script'?splitScript(value):chosen.lines)}
+  catch(e){return toast(e.message)}
+  const name=mode==='Voiceover'?voice.name:(timed?.lines.find(Boolean)||value).slice(0,70)
+  const length=duration==='Auto'?undefined:parseInt(duration)
+  const theme=state.custom||(mode==='Idea'&&topics.includes(value)?chosen.id:'')
   state.custom=null
-  const opt={name,lines,length,times:timed?.times}
+  const opt={name,lines,length,times:timed?.times,theme}
   if(mode==='Voiceover')return makeNarration(t,{...opt,voice})
   if(mode==='Idea'&&!topics.includes(value))return planIdea(t,opt,value)
-  studio.create(t,opt)
+  startCut(opt)
 }
 const studio=workspace({$,I,esc,state,main,data,library,modal,close,action,ic,toast,time,save,logo})
 let disposeLab
 function render(){
+  disposeCut?.();disposeCut=null
   disposeLab?.();disposeLab=null
   planning?.abort()
   close();studio.leave()
@@ -255,6 +268,13 @@ function render(){
   document.body.className='on-'+route
   document.title=({'create':'Create a reel','templates':'Templates','pricing':'Pricing','projects':'My projects','studio':'Editor'}[route]||'Create')+' · ReelCraft Studio'
   shell()
+  if(route==='director'){
+    document.title='Director’s cut · ReelCraft Studio'
+    const options=location.hash==='#director/draft'?recentCut:{name:'Ek Bakra Aur UP Ki Kursi',lines:splitScript(demoScript),ratio:'9:16',style:'Cinematic',brand:{...state.brand}}
+    if(!options){location.replace('#create');return toast('Paste your script again to start a new cut.')}
+    disposeCut=cutRoom({main,I,esc,toast,options,back:()=>{location.hash='create'},accept:project=>studio.create(null,{project,voice:options.voice})})
+    scrollTo(0,0);return
+  }
   if(route==='motion'){
     document.title='Motion Lab · ReelCraft Studio'
     disposeLab=openLab({$,main,state,logo,I,esc,toast,save})

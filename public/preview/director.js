@@ -31,7 +31,7 @@ export async function generateImage(prompt,ratio,signal){
   bitmap.close()
   return blob
 }
-const schema='Use only this scene. Return a JSON object of changed fields, no markdown. Allowed keys: text (string), sec (number), color (#rrggbb), motion (Push in, Pull back, Pan left, Pan right, Still), captions (boolean). Preserve language. No change means {}.'
+const schema='Use only this scene. Return a JSON object of changed fields, no markdown. Allowed keys: text (string), sec (number), color (#rrggbb), motion (Push in, Pull back, Pan left, Pan right, Still, Dolly, Rack focus, Handheld, Crash zoom, Parallax), captions (boolean). Preserve language. No change means {}.'
 export async function suggest(p,s,instruction,signal,cloud=false){
   const fields=parseLocal(instruction,s)
   if(Object.keys(fields).length)return validatePatch(p,s.key,fields)
@@ -70,4 +70,25 @@ export async function storyboard(topic,style,ratio,length,signal,cloud=false){
   }
   if(cloud&&capability.text)return checkPlan(await post(input,signal))
   throw Error('No model is connected.')
+}
+import {briefRules,validateBrief} from './direction.js'
+export function canDirect(lines){
+  return lines.length>0&&lines.length<=16&&lines.every(t=>t.length<=600)&&lines.join(' ').length<=6000
+}
+// One structured request for the whole short. Subsequent editor requests keep using just one scene.
+export async function directShots(lines,style,ratio,signal,cloud=false){
+  if(!canDirect(lines))throw Error('Use local planning for this length.')
+  const input={action:'direct_shots',lines,style,ratio}
+  let result
+  if(!cloud&&capability.local){
+    const session=await LanguageModel.create({signal})
+    try{
+      const brief={style,ratio,lines:lines.map((text,id)=>({id,text}))}
+      const raw=await session.prompt(briefRules+'\n'+JSON.stringify(brief),{signal})
+      result=JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0]||'{}')
+    }finally{session.destroy()}
+  }else if(cloud&&capability.text)result=await post(input,signal)
+  else throw Error('Direction model is offline.')
+  signal.throwIfAborted()
+  return validateBrief(result,lines)
 }

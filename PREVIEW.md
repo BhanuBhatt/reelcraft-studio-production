@@ -4,6 +4,16 @@ Run `npm run dev` and open `/preview/`. The interactive design is self-contained
 
 Storyboards use browser-local drafts and IndexedDB for media. The app supports individual scene edits, undo/redo, search, scene locks, uploads, a white-background cutout tool, voiceover, SRT, an optional transition sound, self-contained HTML export, and storyboard JSON. JSON is a reference file and does not carry local media. The projects list belongs to one browser profile. Clearing site data removes the drafts. Code-mode attachments are session-only.
 
+## Director’s cut
+
+Open /preview/#director for a seven-shot example based on an excerpt from the goat script. On a standalone static build use /#director. The sample contains synthesized sound cues and an illustrative image collection. The original recording is not included. Turn on the speaker and press Play to hear the cues.
+
+- In Create, choose Script and paste your own text or an SRT. Idea mode accepts a reviewed outline. For Voiceover, attach an audio file and paste a transcript. With no transcript the editor opens three blank scenes. A recording sets the duration and can move estimated boundaries toward nearby quiet intervals. This does not transcribe speech. Valid SRT takes precedence and preserves gaps. Check for any difference between the last subtitle and the recording.
+- Scenes plays one shot at a time. Looks offers three treatments and preserves the line and its duration. Checks samples rendered frames for media availability, text bounds, and proximity to data and objects. After a change it rechecks only changed shots. Review pacing, image relevance and facts yourself. A layout check cannot guarantee a good creative decision.
+- Download Image prompts for a shot-by-shot list. Open in editor saves to the current browser. Until then the plan is temporary. In the editor, try “Scene 2 slow reveal”, “Scene 3 SFX off” or “Scene 4 paper tear”. Undo restores a changed scene. Automatic counters follow an unambiguous number in the caption until you manually edit the chart, unit or values in Motion Lab.
+- Default Local rules use punctuation, Hindi, Hinglish and English keywords, a finite photo and cutout collection, type and single-number graphics. Unmatched ideas can use type alone. There is no image generation charge for this pass. To fill a gap, copy the prompt, upload an image and use Assets → Cutout if needed.
+- With a compatible installed browser model or the optional local Azure gateway, a separate confirmation lets the model propose shots. This step accepts up to 16 scenes, 600 characters per line and 6,000 characters total. One request sends only indexed script lines, style and aspect ratio. Suggestions are restricted to known controls, image prompts and explanations. They cannot supply HTML, scene text or durations. Failed validation keeps the last good cut. A later rewrite uses the selected scene endpoint. The standalone site has no hosted Azure gateway.
+
 ## Try the scene editor
 
 Open /preview/#studio for a fresh copy of the 12-second goat example. In Director, try “Mala hata do”, then “Scene 2 zoom in aur text yellow kar do”. The sample uses an alternate photograph from the library. Local commands also handle captions, duration, motion, and quoted replacements. Choose Assets to upload a background or overlay, copy the current prompt, or make a transparent PNG. Use the scene menu to change order or duplicate. Search appears on boards with six or more scenes.
@@ -21,7 +31,7 @@ Run `node server/reelcraft-preview.mjs` using Node 22.18+ and open http://127.0.
 
 Keep this single-creator gateway on loopback. A public service still needs authentication, durable entitlement and spend checks, secure hosted storage, and provider monitoring. Pricing is illustrative. Payments, user accounts and MP4 rendering are not connected.
 
-Run `node --test tests/preview.test.mjs` for local checks. The tests use mock provider responses and do not use cloud credits.
+Run `node --test tests/*.test.mjs` for local checks. The tests use mock provider responses and do not use cloud credits.
 
 ## HTML and GSAP playback
 

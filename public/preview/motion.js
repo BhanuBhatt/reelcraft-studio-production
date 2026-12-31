@@ -14,6 +14,8 @@ export const motionCSS=`
 .rc-scene[data-plate=Photo] .rc-halo{display:none}
 .rc-scene[data-plate=Photo] .rc-wash{background:linear-gradient(180deg,#0e0d082b,transparent 32%,#09050114 50%,#090702a3)}
 .rc-scene[data-plate=Photo]:is([data-layout=Editorial],[data-layout=Poster]) .rc-wash{background:linear-gradient(180deg,#0a0a0b92,#0a0a0b2b 50%,#16110f42)}
+.rc-stage .rc-scene[data-dim=true] .rc-wash{background:linear-gradient(175deg,#0c1514a6,#09141380 40%,#091413cf)}
+.rc-scene[data-rule=true] .rc-type:after{content:"";position:absolute;left:40%;top:115%;height:1.3cqw;width:20%;border-radius:99px;background:var(--rc-pop);transform-origin:left;transform:scaleX(var(--rc-line))}
 .rc-scene[data-plate=Studio] .rc-wash{background:linear-gradient(169deg,transparent 45%,#5e1e0912 73%,#44130030 79%,transparent)}
 .rc-scene[data-plate=Paper] .rc-wash{background:linear-gradient(95deg,#07070908,transparent 20%,transparent 55%,#ffe4a12b),repeating-linear-gradient(to bottom,#00000012 0 .18cqw,transparent .18cqw 7.65cqw)}
 .rc-scene[data-plate=Ink] .rc-halo{background:radial-gradient(ellipse at 64% 53%,#ffffff15,transparent 49%)}
@@ -65,9 +67,45 @@ export const motionCSS=`
 // Normalize defaults only once per scene revision. Legacy projects keep their original treatment.
 export function compose(s,project,image,overlay){
   const {text,sec,motion,font,color,scale,y}=s
-  return {text,sec,motion,font,color,scale,y,captionStyle:s.captionStyle||project.captionStyle,
+  return {text,sec,motion,font,color,scale,y,pages:s.direction?captionPages(text,sec):null,captionStyle:s.captionStyle||project.captionStyle,
     captions:s.captions??project.captions,image,overlay,
     fx:s.fx?effect(s):{...baseFX,type:'Static',cue:'Whoosh',power:80,grain:0,object:'Still',y:43,legacy:true}}
+}
+// Use the same word groups in the live preview, the editor and the embedded player.
+// Avoid splitting a quantity from its unit or leaving one trailing word on screen.
+export function captionPages(text,sec){
+  const words=text.trim().split(/\s+/)
+  if(words.length<2)return [{text,start:0,end:1}]
+  const measure=w=>w.length>9?1.45:1
+  const units=/^(?:hazaa?r|hajaa?r|lakh|crore|percent|million|billion|thousand|rupees?|हज़ार|हजार|लाख|करोड़)\b/i
+  const chunks=Math.max(1,Math.min(Math.ceil(words.length/7),Math.floor(sec/1.18)),Math.ceil(text.length/65))
+  const parts=[]
+  let cursor=0
+  for(let k=chunks;k>1&&cursor<words.length-3;k--){
+    let best=Infinity,cut=0
+    const ideal=(words.length-cursor)/k
+    for(let j=cursor+2;j<=Math.min(words.length-2,cursor+Math.ceil(ideal)+2);j++){
+      const left=words[j-1],right=words[j]
+      let score=Math.abs(j-cursor-ideal)
+      if(/\d$/.test(left)&&units.test(right))score+=8
+      if(/^(?:a|the|of|to|aur|ki|ke|ka|in|ko|or|and|with)$/i.test(left))score+=1.2
+      if(/^(?:se|mein|of|hain|hai|the|tha)$/i.test(right))score+=1.2
+      if(/[,;!?]$/.test(left))score-=1.1
+      if(/^(?:par|but|jabki|lekin|agar|tumhari|sabse|kyunki|क्योंकि)$/i.test(right))score-=.8
+      if(score<best){best=score;cut=j}
+    }
+    if(!cut)break
+    parts.push(words.slice(cursor,cut));cursor=cut
+  }
+  parts.push(words.slice(cursor))
+  const weights=parts.map(part=>part.reduce((n,w)=>n+measure(w),0))
+  const sum=weights.reduce((a,b)=>a+b,0)
+  let n=0
+  return parts.map((part,i)=>{
+    const start=n/sum
+    n+=weights[i]
+    return {text:part.join(' '),start,end:n/sum}
+  })
 }
 export function runtimeCode(){
   return [locate,sceneWindow,cueOffset,cueCrossed,routePath,camera,transition,makeRenderer].map(fn=>fn.toString()).join('\n')
@@ -203,7 +241,7 @@ export function makeRenderer(root){
       const fmt=new Intl.NumberFormat('en-IN',{minimumFractionDigits:digits,maximumFractionDigits:digits})
       const prefix=/^[₹$€£]$/.test(f.unit)
       const str=n=>(prefix?f.unit:'')+fmt.format(n)+(prefix?'':f.unit)
-      el.style.setProperty('--count-size',Math.min(25,(a.canvas.dataset.ratio==='16:9'?69:119)/Math.max(1,str(v).length,str(series[0]).length))+'cqw')
+      el.style.setProperty('--count-size',Math.min(25,(a.canvas.dataset.ratio==='16:9'?69:119)/Math.max(1,str(v).length,str(series[0]).length))*(f.fit||1)+'cqw')
       el.style.fontSize='var(--count-size)'
       return p=>{
         const value=str(mix(series.length>1?series[0]:0,v,ease(p)))
@@ -270,7 +308,10 @@ export function makeRenderer(root){
     const title=a.type
     title.hidden=s.captions===false||!s.text
     if(title.hidden)return
-    if(a.raw!==s.text){
+    if(s.pages){
+      a.blocks=s.pages
+      a.raw=null
+    }else if(a.raw!==s.text){
       a.raw=s.text
       const blocks=[]
       let line='',count=0
@@ -281,8 +322,9 @@ export function makeRenderer(root){
       blocks.push(line)
       a.blocks=blocks.length===1?[s.text.trim()]:blocks
     }
-    const page=Math.min(a.blocks.length-1,Math.floor(p*a.blocks.length))
-    const str=a.blocks[page],font=s.font||brand.font||'DM Sans'
+    const page=s.pages?p>=1?a.blocks.length-1:a.blocks.findIndex(item=>item.end>p):Math.min(a.blocks.length-1,Math.floor(p*a.blocks.length))
+    const block=a.blocks[page]
+    const str=s.pages?block.text:block,font=s.font||brand.font||'DM Sans'
     if(a.page!==page){
       a.page=page
       title.replaceChildren()
@@ -298,7 +340,7 @@ export function makeRenderer(root){
       title.style.fontWeight=font==='DM Sans'?'700':'400'
       title.style.fontStyle=font==='Fraunces'?'italic':'normal'
       title.style.letterSpacing=display||!latin?'.002em':'-.052em'
-      title.style.fontSize=(Math.max(4,size)*scale)+'cqw'
+      title.style.fontSize=(Math.max(4,size)*scale*(f.fit||1))+'cqw'
       title.style.lineHeight=big?1:latin?1.06:1.27
       title.dataset.style=s.captionStyle
       // Letter stagger for short display headlines. Keep joining scripts and emoji intact.
@@ -319,14 +361,14 @@ export function makeRenderer(root){
           title.style.fontSize=parseFloat(title.style.fontSize)*.9+'cqw'
       }
     }
-    const count=a.letters.length,duration=s.sec/a.blocks.length
-    const elapsed=(p*a.blocks.length-page)*duration
-    const v=(elapsed-duration*f.delay/100)/Math.min(duration*.51,1.05*100/f.speed)
+    const count=a.letters.length,duration=s.pages?s.sec*(block.end-block.start):s.sec/a.blocks.length
+    const elapsed=s.pages?(p-block.start)*s.sec:(p*a.blocks.length-page)*duration
+    const v=(elapsed-duration*f.delay/100)/Math.min(duration*.51,(s.pages?.length>1?.76:1.05)*100/f.speed)
     title.style.opacity=elapsed+1e-6<duration*f.delay/100?'0':'1'
     a.letters.forEach((el,i)=>{
       const frac=i/Math.max(1,count-1)
       const n=f.type==='Static'?1:clamp((v-.52*frac)/.48)
-      const start=(i===0||el.classList.contains('rc-glyph'))&&!f.delay&&page===0
+      const start=(i===0||el.classList.contains('rc-glyph'))&&!f.delay&&(page===0||s.pages)
       const rem=(1-ease(n))*(start?.22:1),energy=f.power/80
       let transform='none'
       el.style.opacity=String(start?.86+.14*n:clamp(n*3))
@@ -350,7 +392,7 @@ export function makeRenderer(root){
     if(a.scene!==s){
       a.scene=s;a.page=-1
       box.dataset.plate=f.plate;box.dataset.layout=f.layout;box.dataset.ratio=ratio
-      box.dataset.chart=f.chart;box.dataset.lettering=f.type
+      box.dataset.dim=!!f.contrast;box.dataset.rule=!!f.rule&&f.layout==='Cover'&&f.chart==='None';box.dataset.chart=f.chart;box.dataset.lettering=f.type
       box.style.setProperty('--rc-color',f.ground)
       box.style.setProperty('--rc-pop',s.color||brand.color)
       box.style.setProperty('--rc-ink',f.ink)
@@ -377,6 +419,7 @@ export function makeRenderer(root){
     a.halo.style.transform='translateX('+fix((p-.5)*25*power)+'%)'
     a.meta.style.transform='translateY('+fix((1-k)*65)+'%)'
     a.star.style.transform='rotate('+fix(p*145*power)+'deg)'
+    if(f.rule)a.type.style.setProperty('--rc-line',ease(words*1.8-.65))
     a.note.style.opacity=clamp(.4+words*1.7)
     a.note.style.transform='translateY('+fix((1-ease(words))*60)+'%)'
     if(!a.lines.hidden)a.lines.style.transform='translateX('+fix((-1+p*2)*5*power)+'%) skewY(-8deg)'
