@@ -24,8 +24,8 @@ export function codeWorkspace({$,I,esc,state,main,action,ic,toast,time,logo},pro
       <aside class="code-panel">
         <div class="row heading"><h3>${I('code',19)} HTML / GSAP</h3>${action("fullCode",I("expand",16),"iconbtn mobileOnly","","Expand editor")}${action('runCode',I('play',14,true)+'Run preview','primary')}</div>
         <div class="code-status" role="status"></div>
-        <textarea id="code" class="mono" aria-label="HTML and GSAP code" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Paste your HTML reel here…"></textarea>
-        <small>Ctrl / ⌘ + Enter to run · GSAP 3.12.5 included</small>
+        <textarea id="code" class="mono" wrap="off" aria-label="HTML and GSAP code" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Paste your HTML reel here…"></textarea>
+        <small>Ctrl / ⌘ + Enter to run</small>
         <div class="code-media"><div class="row heading"><b>Images</b>
           ${action('codeCut',I('cut',15)+'Cutout','tiny')}
           ${action('attachCodeImages',I('plus',16)+'Add images','outline')}
@@ -42,7 +42,7 @@ export function codeWorkspace({$,I,esc,state,main,action,ic,toast,time,logo},pro
   function showMedia(){
     $('#fileStatus').textContent=
       (files.size ? files.size+' attached for this session. ' : '')+
-      (missing.size ? 'Missing images: '+[...missing].join(', ') : 'Match the filenames in your HTML, such as cover.png.')
+      (missing.size ? 'Missing images: '+[...missing].join(', ') : '')
   }
   function setState(event){
     if(event.duration!==undefined){
@@ -66,7 +66,14 @@ export function codeWorkspace({$,I,esc,state,main,action,ic,toast,time,logo},pro
     $('#seek').style.setProperty('--progress',(duration?t/duration*100:0)+'%')
     $('#position').textContent=duration?time(t)+' / '+time(duration):'—'
   }
+  let saveTimer
+  function flush(){
+    if(!saveTimer)return
+    clearTimeout(saveTimer);saveTimer=null;storeDraft()
+  }
+  window.addEventListener('pagehide',flush)
   function run(){
+    clearTimeout(saveTimer);saveTimer=null
     sequence++
     if($('.coding').classList.contains('show-source')){
       $('.coding').classList.remove('show-source')
@@ -127,9 +134,10 @@ export function codeWorkspace({$,I,esc,state,main,action,ic,toast,time,logo},pro
       player.send('pause')
       dirty=true
       project.code=el.value
-      storeDraft()
+      clearTimeout(saveTimer)
+      saveTimer=setTimeout(flush,260)
       showStatus('Edited · Run preview to see your changes.')
     },
-    dispose(){sequence++;player?.dispose()}
+    dispose(){flush();window.removeEventListener('pagehide',flush);sequence++;player?.dispose()}
   }
 }

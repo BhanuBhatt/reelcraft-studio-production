@@ -1,4 +1,5 @@
 import {inspect,planShots,assemble,schedule,reviewIssues,recording,variants} from './direction.js'
+import {sourcePanel} from './source-panel.js'
 import {player,playSFX,poster} from './render.js'
 import {locate,cueCrossed} from './motion.js'
 import {total,start} from './project.js'
@@ -18,6 +19,8 @@ export function cutRoom({main,I,esc,toast,accept,back,options}){
   const $=q=>main.querySelector(q)
   const {lines,voice,ratio,style}=options
   let p,view,frame=0,clock=0,ctx,audio,muted=true,choice=0,tab='Scenes',pos=0,model=null
+  let previews=[]
+  function releasePreviews(){previews.forEach(v=>v.destroy());previews=[]}
   let currentTask,dirty=new Set(),warn='',originals=[],looks=[],committing=false
   const btn=(id,html,cls='',label='')=>'<button data-dir="'+id+'" type="button" class="'+cls+'"'+(label?' title="'+label+'" aria-label="'+label+'"':'')+'>'+html+'</button>'
   const ctrl=(k,icon,name)=>btn(k,I(icon,18),'dr-icon',name)
@@ -29,7 +32,7 @@ export function cutRoom({main,I,esc,toast,accept,back,options}){
     if(btnEl('play'))transport()
   }
   function disposeView(){
-    stop();view?.destroy();view=null
+    stop();releasePreviews();view?.destroy();view=null
   }
   function progress(step,extra=''){
     const items=descriptions.map((label,i)=>'<div class="dr-progress '+(step===i?'busy':i<step?'done':'')+'">'+
@@ -102,8 +105,7 @@ export function cutRoom({main,I,esc,toast,accept,back,options}){
       '<div class="dr-transport"><div class="dr-row"><div class="row">'+btn('audio',speaker(),'dr-icon','Enable sound')+ctrl('restart','repeat','Restart')+'</div>'+
       '<div class="row">'+ctrl('prev','left','Previous scene')+btn('play',I('play',16,true),'roundplay','Play')+ctrl('next','right','Next scene')+'</div>'+
       '<span id="drTime"></span></div><div class="dr-line"><input aria-label="Reel position" type="range" min="0" step="0.001" max="'+total(p)+'" id="drSeek"></div></div></section>'+
-      '<section class="dr-right"><div class="dr-heading"><div class="dr-row"><h3>Shot plan</h3><span class="dr-engine">'+I('layers',15)+esc(p.direction.engine)+'</span></div>'+
-      '<small>'+lines.length+' scenes · '+total(p).toFixed(1)+'s · '+p.direction.timing+(p.direction.snaps?' · '+p.direction.snaps+' cuts on pauses':'')+'</small></div>'+
+      '<section class="dr-right"><div class="dr-heading"><b>'+lines.length+' scenes · '+total(p).toFixed(1)+'s</b><span>'+esc(p.direction.engine)+'</span></div>'+
       '<div class="dr-tabs"></div><div class="dr-body"></div><div class="dr-options"></div></section></div></div>'
     if(voice&&!audio){audio=new Audio(voice.url);audio.volume=p.volume/100}
     view=player($('.dr-screen'))
@@ -123,25 +125,34 @@ export function cutRoom({main,I,esc,toast,accept,back,options}){
     return [...reviewIssues(p),...p.direction.notes]
   }
   function panel(){
+    releasePreviews()
     const all=notes()
-    $('.dr-tabs').innerHTML=['Scenes','Looks','Checks'].map(t=>btn(t,t+(t==='Checks'&&all.length?' ('+all.length+')':''),tab===t?'active':'')).join('')
+    $('.dr-tabs').innerHTML=['Scenes','Looks','Checks','Code'].map(t=>btn(t,t+(t==='Checks'&&all.length?' ('+all.length+')':''),tab===t?'active':'')).join('')
     const body=$('.dr-body'),s=p.scenes[choice]
+    body.dataset.tab=tab
     const index=choice+1
     if(tab==='Scenes'){
       let offset=0
       body.innerHTML=p.scenes.map((item,i)=>{
         const timestamp=stamp(offset);offset+=item.sec
-        return btn('pick-'+i,poster(item,esc)+'<span><small><b>'+esc(item.direction.intent)+'</b> · '+timestamp+' · '+duration(item)+'</small><strong>'+esc(item.text||'Silent gap')+'</strong><small>'+esc(item.motion)+' · '+esc(item.fx.type)+(item.fx.cue!=='Off'?' · '+item.fx.cue:'')+'</small></span>','dr-item'+(i===choice?' selected':''))
+        return btn('pick-'+i,poster(item,esc)+'<span><small><b>'+pad(i+1)+' · '+esc(item.direction.intent)+'</b>　'+timestamp+' · '+duration(item)+'</small><strong>'+esc(item.text||'Silent gap')+'</strong></span>','dr-item'+(i===choice?' selected':''))
       }).join('')
       keepVisible()
     }else if(tab==='Looks'){
       const list=variants(originals[choice])
       body.innerHTML='<div class="dr-row"><h3>Scene '+pad(index)+'</h3><span class="row">'+ctrl('prev','left','Previous look scene')+ctrl('next','right','Next look scene')+'</span></div>'+
-        '<p class="dr-copy">'+esc(s.text||'Silent gap')+'</p><p>'+esc(s.direction.reason)+'</p>'+
-        (s.text?'<div class="dr-looks">'+list.map((v,i)=>btn('look-'+i,poster({...originals[choice],...v.fields},esc)+'<span>'+v.name+'</span>',looks[choice]===i?'chosen':'')).join('')+
-        '<small>Only this shot changes. Your words and timing stay the same.</small>'+
-        '<div class="dr-specs">'+[s.motion,s.fx.type,s.fx.cut,s.fx.cue==='Off'?'No SFX':s.fx.cue].map(v=>'<span>'+esc(v)+'</span>').join('')+'</div>'+
-        '<details class="dr-prompt"><summary>Image prompt '+I('down',17)+'</summary><p>'+esc(s.prompt)+'</p>'+btn('copy',I('copy',16)+'Copy prompt','outline')+'</details>':'')
+        '<p class="dr-copy">'+esc(s.text||'Silent gap')+'</p>'+
+        (s.text?'<div class="dr-looks">'+list.map((v,i)=>btn('look-'+i,'<div class="dr-sample" aria-hidden="true"></div><span>'+v.name+'</span>',looks[choice]===i?'chosen':'')).join('')+'</div>'+
+        '<div class="dr-specs">'+[s.motion,s.fx.type,s.fx.cut,s.fx.cue==='Off'?'':s.fx.cue].filter(Boolean).map(v=>esc(v)).join(' · ')+'</div>'+
+        '<details class="dr-prompt"><summary>Image prompt '+I('down',16)+'</summary><p>'+esc(s.prompt)+'</p>'+btn('copy',I('copy',15)+'Copy prompt','outline')+'</details>':'')
+      body.querySelectorAll('.dr-sample').forEach((el,i)=>{
+        const sample={...originals[choice],...list[i].fields}
+        const v=player(el)
+        previews.push(v)
+        v.draw({...p,scenes:[sample]},0,Math.min(sample.sec*.4,[.95,.38,.45][i]))
+      })
+    }else if(tab==='Code'){
+      sourcePanel(body,{...p,voiceRef:voice?.url||p.voiceRef},{I,toast})
     }else{
       body.innerHTML='<div class="dr-test">'+I('check',19)+'<div><strong>'+p.direction.checks+' frames sampled</strong><small>Media, caption bounds and layout · '+p.direction.fixed+' automatic fixes</small></div></div>'+
         '<p>'+esc(p.direction.timing)+(p.direction.snaps?' · '+p.direction.snaps+' cuts aligned to pauses':'')+'. '+(voice&&!options.times?'Timing is estimated from the recording. Use SRT for exact cues.':'')+'</p>'+
@@ -240,13 +251,13 @@ export function cutRoom({main,I,esc,toast,accept,back,options}){
     }
     if(committing||!p)return
     if(id==='ok'){warn='';renderOptions()}
-    if(id==='edit'||id==='Checks'){
+    if(id==='edit'||id==='Checks'||(id==='Code'&&dirty.size)){
       stop();committing=true
       try{
         btnEl('edit').disabled=true
         if(!await verify())return
         if(id==='edit')return await accept(p)
-        tab=id;panel()
+        tab=id;panel();return
       }catch{toast('Could not finish the check. Please retry.')}
       finally{committing=false;if(btnEl('edit'))btnEl('edit').disabled=false}
     }
@@ -261,7 +272,7 @@ export function cutRoom({main,I,esc,toast,accept,back,options}){
       catch{toast('Select the prompt text to copy it.')}
     }
     if(id==='expand')$('.dr').classList.toggle('cinema')
-    if(id==='Scenes'||id==='Looks'){stop();tab=id;panel()}
+    if(id==='Scenes'||id==='Looks'||id==='Code'){stop();tab=id;panel()}
     if(id.startsWith('pick-')){jump(+id.split('-')[1]);play(true)}
     if(id.startsWith('review-')){jump(+id.split('-')[1]);tab='Looks';panel()}
     if(id.startsWith('look-')){

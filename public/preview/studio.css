@@ -269,3 +269,24 @@ label input[type=color]{width:55px!important;height:38px;padding:3px!important}
 label select,.inspector label select{appearance:none;padding-right:32px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23534e48' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 10px center/16px}
 @media(max-width:560px){.hero p{font-size:1rem}.modes button{font-size:13px}.hero h1{font-size:8.25vw}.cam,.bust{top:16%}}
 @media(max-width:360px){.hero p{font-size:15px}.hero h1{font-size:8vw}}
+@media(min-width:961px){
+ .navwrap{height:62px}
+ .navwrap .wordmark{font-size:21px}
+ .navwrap .wordmark img{width:31px;height:31px}
+ .navwrap nav{font-size:14px;gap:clamp(18px,2.4vw,36px)}
+ .navwrap .upgrade{font-size:13px;padding:6px 13px}
+ .navwrap .avatar{height:33px;width:33px;font-size:14px}
+ .hero{padding:clamp(34px,5.6dvh,66px) 0 25px}
+ .hero h1{font-size:clamp(45px,4.55vw,65px)}
+ .hero p{margin:11px auto 24px;font-size:16px;letter-spacing:-.28px}
+ .hero-content{width:min(71%,770px)}
+ .hero .decoration{width:min(100%,1360px)}
+ .hero #composer{padding:14px 16px;border-radius:19px}
+ .hero .modes button{padding:6px 13px}
+ .hero .inputarea{margin:14px 5px 10px}
+ .hero #prompt:not(.mono){font-size:16px;height:66px}
+ .hero .generate{font-size:14px;padding:10px 16px;border-radius:10px}
+ .hero #examples{margin-top:15px}
+ .shelf h2{font-size:21px}
+ .shelf .heading{margin-bottom:14px}
+}

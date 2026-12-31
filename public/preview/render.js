@@ -1,7 +1,7 @@
 import {readData,source} from './media.js'
-import {visual,total} from './project.js'
+import {visual} from './project.js'
 
-import {motionCSS,compose,makeRenderer,runtimeCode} from './motion.js'
+import {motionCSS,captionPages,layerRefs,compose,makeRenderer,runtimeCode} from './motion.js'
 export const stageCSS=motionCSS
 
 // Tiny storyboard previews avoid instantiating an animation surface for every scene.
@@ -9,7 +9,7 @@ export function poster(scene,esc){
   const f=scene.fx
   if(!f?.plate||f.plate==='Photo')return '<img alt="" src="'+esc(source(visual(scene))||'')+'">'
   const ground=/^#[0-9a-f]{6}$/i.test(f.ground)?f.ground:'#242425'
-  const overlay=source(scene.overlay)
+  const overlay=source(scene.overlay||layerRefs(scene)[0])
   const preview=overlay?esc(overlay):'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 70 80"><text x="35" y="46" font-family="sans-serif" font-weight="bold" font-size="15" text-anchor="middle" fill="'+(/^#[0-9a-f]{6}$/i.test(f.ink)?f.ink:'#ffffff')+'">'+(f.chart==='Bars'?'▂▅▃▇':f.chart==='Line'?'↗':f.chart==='Counter'?'123':'Aa')+'</text></svg>')
   return '<img alt="" style="object-fit:contain;object-position:center;background:'+ground+'" src="'+preview+'">'
 }
@@ -23,8 +23,8 @@ export function player(root){
     if(!s)return
     const image=source(visual(s)),overlay=source(s.overlay)
     let frame=cache.get(s)
-    if(!frame||frame.image!==image||frame.overlay!==overlay){
-      frame=compose(s,p,image,overlay)
+    if(!frame||frame.image!==image||frame.overlay!==overlay||frame.parts.some((url,i)=>!url&&source(layerRefs(s)[i]))){
+      frame=compose(s,p,image,overlay,layerRefs(s).map(source))
       cache.set(s,frame)
     }
     return frame
@@ -43,39 +43,68 @@ export function player(root){
     destroy(){observer.disconnect();document.fonts.removeEventListener('loadingdone',refresh);redraw=null}
   }
 }
-export async function standalone(p){
-  const urls=new Map()
-  async function encode(ref){
-    if(!ref)return ''
-    if(!urls.has(ref))urls.set(ref,(async()=>{
-      const url=source(ref)
-      if(!url)throw Error('Reattach missing media before export.')
-      const result=await fetch(url)
-      if(!result.ok)throw Error('Unable to read media for export.')
-      return readData(await result.blob())
-    })())
-    return urls.get(ref)
-  }
-  const photo=s=>!s.fx?.plate||s.fx.plate==='Photo'?visual(s):null
-  const refs=[...new Set(p.scenes.flatMap(s=>[photo(s),s.overlay]).filter(Boolean))]
-  const images=await Promise.all(refs.map(encode))
-  const scenes=p.scenes.map(s=>compose(s,p,refs.indexOf(photo(s)),refs.indexOf(s.overlay)))
-  const fonts=await Promise.all([['DM Sans','DMSans_700Bold'],['Bebas Neue','BebasNeue_400Regular'],['Fraunces','Fraunces_400Regular_Italic']].map(async ([name,file])=>'@font-face{font-family:"'+name+'";src:url('+await encode('assets/'+file+'.woff')+');'+(name==='Fraunces'?'font-style:italic':name==='DM Sans'?'font-weight:700':'')+'}'))
-  const data=JSON.stringify({scenes,images,brand:p.brand,ratio:p.ratio,voice:await encode(p.voiceRef),volume:p.volume,sfx:p.sfx}).replaceAll('<','\\u003c')
+const fonts=[['DM Sans','DMSans_700Bold'],['Bebas Neue','BebasNeue_400Regular'],['Fraunces','Fraunces_400Regular_Italic']]
+const fontPath=([,file])=>'assets/'+file+'.woff'
+const enginePath='assets/gsap-3.12.5.min.js'
+const photo=s=>!s.fx?.plate||s.fx.plate==='Photo'?visual(s):null
+const imagesFor=p=>[...new Set(p.scenes.flatMap(s=>[photo(s),s.overlay,...layerRefs(s)]).filter(Boolean))]
+const json=(value,n)=>JSON.stringify(value,null,n).replaceAll('<','\\u003c')
+
+// One document builder for live source, editable copies and both download paths.
+// Human-editable data comes first. All binary media and vendor code live at the end.
+export function standaloneSource(p,files=new Map()){
+  const refs=imagesFor(p)
+  const resource=ref=>ref?files.get(ref)||ref:''
+  const scenes=p.scenes.map(s=>{
+    const {pages,...frame}=compose(s,p,refs.indexOf(photo(s)),refs.indexOf(s.overlay),layerRefs(s).map(r=>refs.indexOf(r)))
+    return {...frame,groupCaptions:!!pages}
+  })
+  const data={scenes,brand:p.brand,ratio:p.ratio,volume:p.volume,sfx:p.sfx}
   const aspect=p.ratio.replace(':','/')
-  const engine=await fetch('assets/gsap-3.12.5.min.js')
-  if(!engine.ok)throw Error('Could not embed the animation engine. Try again.')
-  const js=await engine.text()
-  return '<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ReelCraft Studio</title><style>*{box-sizing:border-box}body{display:grid;place-items:center;margin:0;background:#111;height:100dvh}#stage{width:min(100vw,calc(100dvh * '+aspect+'));aspect-ratio:'+aspect+'}#canvas{width:100%;height:100%}'+fonts.join('')+stageCSS+'</style></head><body><div id="stage"><div id="canvas"></div></div><script>'+js+'</script><script>'+runtimeCode()+'\n'+playSFX.toString()+'\n('+runStandalone.toString()+')('+data+','+total(p)+')</script></body></html>'
+  const faces=fonts.map(([name,file])=>'@font-face{font-family:"'+name+'";src:url("'+resource(fontPath([name,file]))+'");'+(name==='Fraunces'?'font-style:italic':name==='DM Sans'?'font-weight:700':'')+'}').join('\n')
+  const js=files.get(enginePath)
+  return [
+    '<!DOCTYPE html>','<html lang="en">','<head>',
+    '<meta charset="UTF-8">',
+    '<meta name="viewport" content="width=device-width,initial-scale=1">',
+    '<title>ReelCraft Studio</title>',
+    '<script>','// Scene timings in seconds','const reel = '+json(data,2),'</script>',
+    '<style>','*{box-sizing:border-box}',
+    'body{display:grid;place-items:center;margin:0;background:#111;height:100dvh}',
+    '#stage{width:min(100vw,calc(100dvh * '+aspect+'));aspect-ratio:'+aspect+'}',
+    '#canvas{width:100%;height:100%}',stageCSS,'</style>','</head>','<body>',
+    '<div id="stage"><div id="canvas"></div></div>',
+    '<script>',captionPages.toString(),runtimeCode(),playSFX.toString(),runStandalone.toString(),'</script>',
+    '<!-- Fonts and playback engine -->','<style>',faces,'</style>',
+    js?'<script data-reelcraft-gsap>'+js+'</script>':'<script src="'+enginePath+'"></script>',
+    '<script>','reel.images = '+json(refs.map(resource)),'reel.voice = '+json(resource(p.voiceRef)),
+    'runStandalone(reel)','</script>','</body>','</html>'
+  ].join('\n')
 }
-function runStandalone(project,duration){
+export async function standalone(p){
+  const files=new Map()
+  const refs=new Set([...imagesFor(p),...fonts.map(fontPath),p.voiceRef,enginePath].filter(Boolean))
+  await Promise.all([...refs].map(async ref=>{
+    const url=source(ref)
+    if(!url)throw Error('Reattach missing media before export.')
+    const response=await fetch(url)
+    if(!response.ok)throw Error('Unable to read media for export.')
+    files.set(ref,ref===enginePath?await response.text():await readData(await response.blob()))
+  }))
+  return standaloneSource(p,files)
+}
+function runStandalone(project){
+  const duration=project.scenes.reduce((sum,s)=>sum+s.sec,0)
   const canvas=document.querySelector('#canvas')
   const voice=project.voice?new Audio(project.voice):null
   if(voice)voice.volume=project.volume/100
   const clock={t:0}
   let previous=-1,lastTime=-1,ctx
   const renderer=makeRenderer(canvas)
-  const frames=project.scenes.map(s=>({...s,image:project.images[s.image],overlay:project.images[s.overlay]}))
+  const frames=project.scenes.map(s=>({...s,
+    pages:s.groupCaptions?captionPages(s.text,s.sec):null,
+    image:project.images[s.image],overlay:project.images[s.overlay],
+    parts:s.parts.map(i=>project.images[i])}))
   for(const src of project.images)new Image().src=src
   function paint(){
     const {index:i,local}=locate(frames,clock.t)

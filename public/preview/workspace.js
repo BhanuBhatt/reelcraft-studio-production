@@ -1,9 +1,11 @@
+import {layerRefs,props} from './stage-actions.js'
 import {extras,variants,localDirection,syncCounter} from './direction.js'
+import { sourcePanel } from './source-panel.js'
 import { codeWorkspace } from './code-workspace.js'
 import { projectName } from './code-player.js'
 import { sampleHooks } from './library.js'
 import { uid,total,start,label,motions,fonts,presets,catalog,visual,promptFor,distribute,newProject,upgrade,commit,travel,validatePatch,targetIndex,parseLocal } from './project.js'
-import { put,restore,pixels,png,source,waveform } from './media.js'
+import { put,restore,saveSource,loadSource,pixels,png,source,waveform } from './media.js'
 import { art,file,cueCrossed } from './motion.js'
 import { player,poster,standalone,stageCSS,playSFX } from './render.js'
 import { discover,features,suggest,generateImage } from './director.js'
@@ -27,13 +29,35 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
   const src=ref=>esc(source(ref)||'')
   const shot=s=>poster(s,esc)
   const isHere=n=>n===editorEpoch && !!$('.desk')
+  const saving=new WeakMap()
   function storeDraft(){
-    state.projects=[p,...state.projects.filter(x=>x.id!==p.id)]
+    const item=p
+    state.projects=[item,...state.projects.filter(x=>x.id!==item.id)]
+    if(item.kind==='code'&&(item.storedSource||item.code?.length>120000||saving.has(item))){
+      const html=item.code
+      if(html===saving.get(item)){
+        if(item.storedSource)save('projects',state.projects)
+        return
+      }
+      saving.set(item,html)
+      saveSource(item.id,html).then(()=>{
+        if(saving.get(item)!==html||!state.projects.includes(item))return
+        item.storedSource=true
+        save('projects',state.projects)
+      }).catch(()=>{
+        if(saving.get(item)!==html||!state.projects.includes(item))return
+        saving.delete(item)
+        item.storedSource=false
+        save('projects',state.projects)
+      })
+      return
+    }
     save('projects',state.projects)
   }
   function openProject(id){location.hash='studio/'+id}
-  function createCode(code){
-    p={id:uid(),kind:'code',name:projectName(code),ratio:state.ratio,code}
+  function createCode(code,ratio=state.ratio,name=projectName(code)){
+    pause()
+    p={id:uid(),kind:'code',name,ratio,code}
     storeDraft();openProject(p.id)
   }
   function saveAs(content,name,mime){
@@ -62,13 +86,25 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     if(editorEpoch!==epoch)return
     p=next;storeDraft();openProject(p.id)
   }
-  function render(){
+  async function render(){
     const id=location.hash.split('/')[1]
     p=state.projects.find(item=>item.id===id)
     if(!p){if(!id)return create(data('goat'),{ratio:'9:16'});location.replace('#projects');return}
     at=pos=0;panel='Scenes';slot='asset';cloud=false
     if(p.kind==='code'||(!p.kind&&p.code?.trim())){
       p.kind='code'
+      if(p.storedSource&&typeof p.code!=='string'){
+        const requested=p,n=editorEpoch
+        main.innerHTML='<div class="dr-wait" role="status">Opening code…</div>'
+        const html=await loadSource(id).catch(()=>null)
+        if(p!==requested||editorEpoch!==n)return
+        if(typeof html!=='string'){
+          main.innerHTML='<div class="dr-wait"><section><h2>Code unavailable</h2><p>Could not read this local draft.</p><a href="#projects">My projects</a></section></div>'
+          return
+        }
+        p.code=html
+        saving.set(p,html)
+      }
       if(p.name==='Code project')p.name=projectName(p.code)
       codeView=codeWorkspace({$,I,esc,state,main,action,ic,toast,time,logo},p,storeDraft,saveAs)
       return
@@ -193,9 +229,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
   }
   function messages(){
     const s=$('.messages')
-    s.innerHTML=`<div class="welcome"><div class="byline">${I('sparkle',17)} ReelCraft</div>
-      <p>${p.sample?'Your template is ready.':'Your first cut is ready.'} Select a scene and tell me what to change.</p>
-      <details class="steps"><summary>${I('check',16)} ${p.scenes.length} scenes · ${fmt(total(p))} ${I('down',15)}</summary>
+    s.innerHTML=`<div class="welcome"><details class="steps"><summary>${I('check',16)} ${p.scenes.length} scenes · ${fmt(total(p))} ${I('down',15)}</summary>
         ${p.direction?`<div>${I('check',15)} Initial cut · ${esc(p.direction.engine)}</div>
         <div>${I('check',15)} ${esc(p.direction.timing)}</div>
         <div>${I('check',15)} ${p.direction.checks} frames checked before editing</div>`:`<div>${I('check',15)} Split the storyboard</div>
@@ -203,7 +237,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
         <div>${I('check',15)} Linked the visuals</div>
         <div>${I('check',15)} Built the preview</div>`}
       </details>
-      <small>${p.direction?'Try “Scene 2 slow reveal” or “Scene 3 SFX off”.':'Try “Scene 2 zoom in” or “Text yellow kar do”.'}</small></div>`
+      <small>${p.messages.length?'':p.direction?'Try “Scene 2 slow reveal”':'Try “Scene 2 zoom in”'}</small></div>`
       +p.messages.map(m=>`<div class="chat-line ${m.user?'mine':'reply'}">${m.user?'':'<div class="byline">'+I('sparkle',15)+' Director</div>'}${esc(m.text)}${m.action?action(m.action,esc(m.label),'outline full',m.value||''):''}</div>`).join('')
       +(flow?`<div class="chat-line reply" role="status">${esc(flow)} ${action('cancel',I('close',14)+'Cancel','textbtn')}</div>`:'')
     if(p.messages.length||flow)s.scrollTop=s.scrollHeight
@@ -317,15 +351,18 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
   }
   function assetsPanel(){
     const s=current()
-    const list=[...p.assets,...extras.map((a,i)=>({ref:catalog(a),name:['Empty wallet','Voter','Assembly'][i]})),...art.map(a=>({ref:file(a),name:a})),...(s.art==='goat'?[{name:'Goat · No garland',ref:'assets/plain-goat.webp'}]:[]),
+    const parts=layerRefs(s)
+    if(slot.startsWith('part')&&!parts[Number(slot.slice(4))])slot='asset'
+    const active=slot==='asset'?visual(s):slot==='overlay'?s.overlay:parts[Number(slot.slice(4))]
+    const list=[...p.assets,...Object.entries(props).map(([name,ref])=>({name,ref})),...extras.map((a,i)=>({ref:catalog(a),name:['Empty wallet','Voter','Assembly'][i]})),...art.map(a=>({ref:file(a),name:a})),...(s.art==='goat'?[{name:'Goat · No garland',ref:'assets/plain-goat.webp'}]:[]),
       ...[0,1,2].flatMap(j=>library.map(t=>({ref:catalog(t.id,j),name:t.name+' '+(j+1)})))]
     return `<div class="row heading"><h3>Assets</h3>${action('cutout',I('cut',15)+'Cutout','tiny')}</div>
       <div class="layer-choice">${action('slot','Background',slot==='asset'?'current':'','asset')}${action('slot','Overlay',slot==='overlay'?'current':'','overlay')}</div>
+      ${parts.length?'<div class="src-parts">'+parts.map((ref,i)=>action('slot','<img alt="" src="'+src(ref)+'"> '+(s.fx.action==='Balance'?['Left pan','Right pan'][i]:s.fx.action==='Seats'?'Seat':s.fx.action==='Salute'?'Cannon':'Chair'),slot==='part'+i?'current':'','part'+i)).join('')+'</div>':''}
       ${slot==='overlay'&&s.overlay?`<div class="split"><label>Size %<input id="scale" type="number" min="10" max="150" value="${s.scale||(s.fx?74:75)}"></label><label>Top %<input id="y" type="number" min="5" max="95" value="${s.y||(s.fx?51:43)}"></label></div>${action('dropProp','Remove overlay','textbtn')}`:''}
       <div class="asset-tools">${action('uploadImage',I('upload',16)+'Upload','outline')}${action('prompt',I('sparkle',16)+'AI image','outline')}</div>
       ${features().image&&slot==='asset'&&p.scenes.length>1?action('batchDialog',I('sparkle',14)+'Generate for multiple scenes','textbtn full'):''}
-      <small>Choose an image to replace the ${slot==='asset'?'background':'overlay'} in scene ${at+1}.</small>
-      <div class="asset-grid">${list.map(a=>action('asset',`<img loading="lazy" src="${src(a.ref)}" alt="${esc(a.name)}">`,(slot==='asset'?visual(s):s.overlay)===a.ref?'chosen':'',a.ref,a.name)).join('')}</div>`
+      <div class="asset-grid">${list.map(a=>action('asset',`<img loading="lazy" src="${src(a.ref)}" alt="${esc(a.name)}">`,active===a.ref?'chosen':'',a.ref,a.name)).join('')}</div>`
   }
   function adjustPanel(){
     const s=current()
@@ -348,7 +385,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
       ${action('sync',I('clock',16)+'Match narration length','outline full')}
       <small>Scales unlocked scene durations to fit the audio.</small>
       <div class="divider"></div>${switches('sfx','Scene sound effects',p.sfx)}
-      <small>Set a sound, its timing and its level in Motion Lab → Sound.</small>`
+`
   }
   function renderPanel(){
     const body=$('.panel-body')
@@ -358,13 +395,13 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     $('.panel-tabs').innerHTML=tabs.map(([name])=>action('panel',name,name===(panel==='Adjust'?'Scenes':panel)?'current':'',name)).join('')+icon('rightSide','side','Hide panels')
     const prev=body.dataset.panel===panel?body.scrollTop:0
     body.dataset.panel=panel
+    if(panel==='Code'){
+      sourcePanel(body,p,{I,toast,edit:code=>createCode(code,p.ratio,p.name+' · Code'),scene:actions.sceneJSON})
+      return
+    }
     body.innerHTML=current().locked&&['Assets','Adjust'].includes(panel)?
       `<div class="protected">${I('lock',28)}<h3>Scene ${at+1} is locked</h3>${action('lock','Unlock scene','outline full',at)}</div>`:
-      panel==='Assets'?assetsPanel():panel==='Audio'?audioPanel():panel==='Adjust'?adjustPanel():panel==='Code'?
-      `<h3>HTML / GSAP</h3><p>Open a separate code project or export this reel as one HTML file.</p>
-      <textarea id="code" spellcheck="false" class="mono" aria-label="HTML and GSAP code" placeholder="Paste your own HTML here…">${esc(p.code)}</textarea>
-      ${action('runCode',I('play',16,true)+'Run preview','primary full')}${action('html','Export reel HTML','outline full')}
-      ${action('sceneJSON','View scene data','outline full')}`:sceneCards()
+      panel==='Assets'?assetsPanel():panel==='Audio'?audioPanel():panel==='Adjust'?adjustPanel():sceneCards()
     body.scrollTop=prev
   }
   function more(v){
@@ -402,7 +439,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
   function asset(ref){
     if(!ref)return
     const name=p.assets.find(a=>a.ref===ref)?.name||ref.split('/').pop()
-    return patch('Replace '+(slot==='asset'?'image':'overlay'),{[slot]:ref,...(slot==='asset'?{assetName:name,...(current().fx?{fx:{...current().fx,plate:'Photo'}}:{})}:{})})
+    return patch('Replace '+(slot==='asset'?'image':slot==='overlay'?'overlay':'object'),{[slot]:ref,...(slot==='asset'?{assetName:name,...(current().fx?{fx:{...current().fx,plate:'Photo'}}:{})}:{})})
   }
   function assetBackground(name){
     patch('Alternate visual',{asset:file(name),assetName:name,fx:{...current().fx,plate:'Photo'}})
@@ -447,14 +484,14 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
   async function cut(custom){
     cutout=null
     const s=codeView?{}:current()
-    const ref=custom||(slot==='asset'?visual(s):s.overlay||visual(s))
+    const ref=custom||(slot==='asset'?visual(s):slot==='overlay'?s.overlay||visual(s):layerRefs(s)[Number(slot.slice(4))])
     const n=editorEpoch
     const alive=()=>editorEpoch===n&&(codeView||isHere(n))
     modal('Cutout studio',`<p>Remove white or near-white backgrounds. Your original image stays unchanged.</p>
       ${action('cutFile',I('upload',16)+'Choose a different photo','outline full')}<input id="cutFile" type="file" hidden accept="image/png,image/jpeg,image/webp">
       <div id="cutPreview">Opening image…</div><label>Tolerance <input type="range" id="tolerance" min="12" max="185" value="45"></label>
       ${switches('edges','Only remove connected edges',true)}
-      ${codeView?'':action('useCut','Use as overlay','primary full')}${action('downloadCut',I('download',16)+'Save transparent PNG','outline full')}`)
+      ${codeView?'':action('useCut',slot.startsWith('part')?'Use as object':'Use as overlay','primary full')}${action('downloadCut',I('download',16)+'Save transparent PNG','outline full')}`)
     try{
       const preview=$('#cutPreview')
       $('#cutFile').onchange=async event=>{
@@ -639,10 +676,10 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
   }
   function exportDialog(){
     modal('Export reel',`<div class="order"><b>${p.ratio} · ${fmt(total(p))}</b><small>${p.scenes.length} scenes</small></div>
-    <p>Play the animation in one HTML file, with the fonts, images and narration included.</p>
+    <p>Includes visuals, fonts and audio.</p>
     ${action('html',I('download',16)+'Download standalone HTML','primary full')}
     ${action('download',I('script',16)+'Download storyboard JSON','outline full')}
-    <small class="export-note">JSON saves timings and media references. MP4 rendering is not connected yet.</small>`)
+    <small class="export-note">JSON references local media. MP4 export is unavailable.</small>`)
   }
   function input(el){
     if(codeView)return codeView.input(el)
@@ -653,7 +690,6 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
       return
     }
     if(id==='seek')return seek(+value,true)
-    if(id==='code'){p.code=value;storeDraft();return}
     if(id==='tolerance'||id==='edges'){cutout?.apply(+$('#tolerance').value,$('#edges').checked);return}
     if(id==='volume'||id==='sfx'){
       const item=id==='volume'?+value:el.checked
@@ -698,7 +734,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     hooks,setHook:v=>{close();jump(0);patch('Switch hook',{text:v,prompt:''})},
     slot:v=>{slot=v;renderPanel()},dropProp:()=>patch('Remove overlay',{overlay:null}),
     asset,uploadImage:()=>{close();$('#image').click()},cutout:()=>cut(),cutFile:()=>$('#cutFile').click(),
-    useCut:async()=>{if(!cutout)return;try{const image=await png(cutout.canvas);slot='overlay';close();await ingest([image],'Cutout')}catch{toast('Could not store this cutout. Try Save transparent PNG.')}},
+    useCut:async()=>{if(!cutout)return;try{const image=await png(cutout.canvas);if(!slot.startsWith('part'))slot='overlay';close();await ingest([image],'Cutout')}catch{toast('Could not store this cutout. Try Save transparent PNG.')}},
     downloadCut:async()=>{if(cutout)saveAs(await png(cutout.canvas),'cutout.png','image/png')},
     prompt,batchDialog,promptFor:key=>{const i=p.scenes.findIndex(s=>s.key===key);if(i<0)return toast('Scene no longer exists.');jump(i);slot='asset';if(current().locked)return toast('Unlock this scene first.');prompt()},
     copyPrompt:async()=>{try{await navigator.clipboard.writeText($('#imagePrompt').value);$('#imagePrompt').select();$('.modal-head h2').textContent='Prompt copied'}catch{$('#imagePrompt').select()}},
@@ -706,7 +742,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     sync,dropVoice:()=>{change('Remove narration',[{meta:{voiceRef:null,voiceName:null,peaks:null}}]);setupAudio();renderPanel()},
     export:exportDialog,html,download:()=>{const {history,future,messages,...out}=p;saveAs(JSON.stringify(out,null,2),'storyboard.json','application/json');close()},
     sceneJSON:()=>modal('Scene data','<textarea class="mono" readonly rows="13">'+esc(JSON.stringify(current(),null,2))+'</textarea>'),
-    runCode:()=>{if(codeView)return codeView.run();if(!p.code.trim())return toast('Add some HTML first.');createCode(p.code)},
+    runCode:()=>codeView?.run(),
     restartCode:()=>codeView?.replay(),attachCodeImages:()=>$('#codeFiles').click(),
     saveCode:()=>codeView?.download()
   }

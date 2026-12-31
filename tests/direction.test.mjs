@@ -1,3 +1,6 @@
+import {readReel} from './export-helper.mjs'
+import {balancePose,seatCount,seatPlan,layerRefs} from '../public/preview/stage-actions.js'
+import {compose,runtimeCode} from '../public/preview/motion.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {readFile} from 'node:fs/promises'
@@ -135,7 +138,7 @@ test('mock gateway uses one budgeted request and only forwards lines, style, and
   await assert.rejects(director.run(payload),{code:429})
   assert.equal(messages.length,1)
 })
-test('export embeds the four photos, motion, caption groups and data without a provider',async t=>{
+test('export embeds four photos and four reusable cutouts and regroups edited captions locally',async t=>{
   const urls=[]
   t.mock.method(globalThis,'fetch',async ref=>{
     urls.push(ref)
@@ -145,9 +148,52 @@ test('export embeds the four photos, motion, caption groups and data without a p
   globalThis.FileReader=class {async readAsDataURL(blob){this.result='data:;base64,'+Buffer.from(await blob.arrayBuffer()).toString('base64');this.onload()}}
   t.after(()=>{if(old)globalThis.FileReader=old;else delete globalThis.FileReader})
   const html=await standalone(demo())
-  assert.equal(urls.filter(u=>u.endsWith('.webp')).length,4)
+  assert.equal(urls.filter(u=>u.endsWith('.webp')).length,8)
+  const reel=readReel(html)
+  assert.equal(reel.images.length,8)
+  assert.equal(reel.scenes[1].parts[1],reel.scenes[3].parts[0])
+  assert.deepEqual(reel.scenes.map(s=>s.fx.action),['Petals','Balance','Salute','Throne','None','None','Seats'])
+  assert.equal(reel.scenes[6].fx.values,'0, 80')
+  assert.ok(reel.scenes.every(s=>s.groupCaptions))
+  assert.ok(html.indexOf('Kamal yojna')<html.indexOf('data:;base64,'))
+  for(const match of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g))assert.doesNotThrow(()=>Function(match[1]))
   assert.match(html,/window.STUDIO_TIMELINE/)
-  assert.match(html,/"values":"0, 80"/)
-  assert.match(html,/"pages":\[\{/)
-  assert.doesNotMatch(html,/api\/director|captionPages\(/)
+  assert.match(html,/captionPages\(s.text,s.sec\)/)
+  assert.doesNotMatch(html,/api\/director/)
+})
+test('balance swings both ways at contact and seeks deterministically in the player',()=>{
+  const api=Function(runtimeCode()+'\nreturn {seatPlan,balancePose}')()
+  const early=balancePose(.34),late=balancePose(.73)
+  assert.ok(early.angle<-10&&late.angle>10)
+  assert.equal(early.left.alpha,1)
+  assert.equal(early.right.alpha,0)
+  assert.equal(late.right.alpha,1)
+  for(const p of [.46,1,.13,0,.72,.34])assert.deepEqual(api.balancePose(p),balancePose(p))
+  for(let i=1;i<=200;i++){
+    const seats=api.seatPlan(i)
+    assert.equal(seats.length,i)
+    assert.ok(seats.every(o=>o.x>0&&o.x<100&&o.y>0&&o.y<100&&o.size>0))
+  }
+})
+test('left and right replacements are independent and reversible',()=>{
+  const p=demo(),s=p.scenes[1],refs=layerRefs(s)
+  commit(p,'Left pan',[{key:s.key,set:{part0:'mine.webp'}}])
+  assert.deepEqual(layerRefs(p.scenes[1]),['mine.webp',refs[1]])
+  assert.equal(p.scenes[1].sec,s.sec)
+  assert.equal(p.scenes[1].fx,s.fx)
+  travel(p);assert.deepEqual(layerRefs(p.scenes[1]),refs)
+})
+test('new scripts and scene edits never inherit an example number',()=>{
+  const p=compile(['Who will win this election?', 'This assembly has 37 seats.'],opts)
+  assert.equal(p.scenes[0].fx.action,'Throne')
+  const s=p.scenes[1]
+  assert.equal(seatCount(s.fx),37)
+  const edit=text=>compose({...s,...syncCounter(s,{text})},p).fx
+  assert.equal(seatCount(edit('12 seats')),12)
+  assert.equal(edit('No seats').action,'None')
+  assert.equal(edit('10% growth').action,'None')
+  assert.equal(edit('543 seats').chart,'Counter')
+  assert.equal(edit('543 seats').action,'None')
+  const clean=compile(['My empty wallet had ₹500.'],opts)
+  assert.equal(clean.scenes[0].fx.action,'None')
 })

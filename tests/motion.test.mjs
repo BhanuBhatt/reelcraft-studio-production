@@ -1,4 +1,5 @@
 import test from 'node:test'
+import {readReel} from './export-helper.mjs'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {baseFX,cameras,lettering,cuts,objects,graphics,sounds,layouts,plates,sceneWindow,locate,transition,camera,cueCrossed,cueOffset,compose,routePath,runtimeCode} from '../public/preview/motion.js'
@@ -112,8 +113,8 @@ test('standalone showreel embeds every required image once and escapes labels',a
   t.after(()=>{if(old)globalThis.FileReader=old;else delete globalThis.FileReader})
   const html=await standalone(p)
   assert.ok(!html.includes(raw))
-  assert.equal((html.match(/<\/script>/g)||[]).length,2)
-  const data=JSON.parse(html.slice(html.lastIndexOf(')({"scenes":')+2,html.lastIndexOf(','+total(p)+')</script>')))
+  assert.equal(html.match(/<\/script>/g).length,4)
+  const data=readReel(html)
   assert.equal(data.images.length,7)
   assert.equal(data.scenes.length,12)
   assert.equal(data.scenes[0].fx.label,raw)

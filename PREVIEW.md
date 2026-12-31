@@ -35,11 +35,11 @@ Run `node --test tests/*.test.mjs` for local checks. The tests use mock provider
 
 ## HTML and GSAP playback
 
-Choose Code mode, paste a trusted HTML document or fragment, then select Open editor. HTML files and Markdown fences are supported. After editing, use Run preview or Ctrl / Cmd + Enter. A storyboard's Code tab opens the source as a separate project.
+Choose Code mode, paste a trusted HTML document or fragment, then select Open editor. HTML files and Markdown fences are supported. After editing, use Run preview or Ctrl / Cmd + Enter. In Director’s cut and the storyboard editor, Code shows the current project with scene data first. View linked source immediately or select the layers icon to inspect embedded files. Copy and HTML include all available media. A missing asset produces a warning and leaves linked source available for inspection. Edit copy opens a separate sandboxed project, preserving the original and its history. The code editor recalculates caption groups and total duration from scene text and seconds at playback.
 
 The preview uses a sandboxed iframe and includes [GSAP 3.12.5](https://github.com/greensock/GSAP/blob/3.12.5/dist/gsap.min.js) with its original license notice. For reliable playback and seeking, use a finite timeline assigned to `window.STUDIO_TIMELINE`. Third-party scripts and network images are blocked. For `<img>` references, attach matching filenames through Add images. Reattach them after reloading. Download HTML saves the source and does not bundle assets.
 
-Code projects use the browser’s existing draft storage. A draft from before this update may need its original source pasted again if the old 60,000-character limit truncated it.
+Large code drafts use IndexedDB with a project-specific key. Smaller drafts remain in local storage. A draft from before this update may need its original source pasted again if the old 60,000-character limit truncated it.
 
 
 ## Motion Lab
@@ -48,7 +48,7 @@ Open `/preview/#motion` and choose **Play all** for the 12-scene study. Turn on 
 
 For a project you already have, choose **Scenes → Motion** on an unlocked scene. Test a look, adjust its settings, then use **Apply to scene**. The original images, wording and length stay in place unless you change those fields yourself. Use Undo in the editor to reverse the edit. The first scene has no incoming transition. The lab can preview individual studies against the preceding study.
 
-- **Motion** controls the camera, layout, type animation, foreground animation, incoming transition, timing, and grain. Object movement needs a foreground layer.
+- **Motion** controls the camera, layout, type animation, foreground animation, incoming transition, timing, and grain. Object sequence supports independently timed parts. Select None to remove a sequence. Change a single part from Assets by selecting its slot before choosing a replacement. For Seats, enter a whole number from 1 to 200 in Content. Larger totals use a numeric counter in automatic mode.
 - **Content** controls copy, labels, artwork and graphics. Add a cutout or upload an image. The editor's Assets panel also has a white-background cutout tool. Bars and lines accept 2–16 comma-separated values. A counter accepts an end or a start and end. Enter 10000 for ten thousand. Route draws an illustrative line with two labels. Use Set start or Set end and tap the preview to position each point on your own map. The camera pauses during placement. The curve is illustrative and does not calculate a geographic path.
 - **Sound** offers four synthesized cues and a per-scene gain and position. For Drop, Sync to landing follows the object's first contact as its entrance speed changes. The editor's Audio tab has the master switch, voiceover, and duration fitting. Voiceover matching scales time by scene, without speech recognition.
 - With focus outside form controls, Space toggles playback and the arrows step by 1/60 s. Reduced-motion users can start the preview manually.

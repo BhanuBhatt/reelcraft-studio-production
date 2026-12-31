@@ -1,4 +1,4 @@
-import {makeRenderer,compose} from './motion.js'
+import {makeRenderer,compose,layerRefs} from './motion.js'
 import {source} from './media.js'
 import {visual} from './project.js'
 import {mediaRefs} from './direction.js'
@@ -52,8 +52,12 @@ export async function checkFrames(p,signal,progress=()=>{},changed=null){
         notes.push({i,message:'Media unavailable. Switched to a text layout.'})
         fixed++
       }
+      if(layerRefs(s).some(ref=>!source(ref)||missing.has(source(ref)))){
+        s={...s,fx:{...s.fx,action:'None'}}
+        notes.push({i,message:'Object missing. Restore the cutout in Assets.'});fixed++
+      }
       const sample=()=>{
-        const scene=compose(s,p,image,source(s.overlay))
+        const scene=compose(s,p,image,source(s.overlay),layerRefs(s).map(source))
         const issues=new Set()
         const n=Math.min(16,Math.max(3,scene.pages?.length||Math.ceil(s.text.length/42)))
         for(let j=0;j<n;j++){

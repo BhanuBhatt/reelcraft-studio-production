@@ -1,3 +1,4 @@
+import {actions as stageActions,seatCount} from './stage-actions.js'
 import {syncCounter} from './direction.js'
 import {player,standalone,playSFX} from './render.js'
 import {cameras,lettering,objects,cuts,graphics,layouts,sounds,plates,art,file,effect,makeRenderer,compose,locate,cueOffset,cueCrossed} from './motion.js'
@@ -250,7 +251,7 @@ export function openLab({$,main,state,logo,I,esc,toast,save}){
         row(select('motion','Camera',cameras),select('type','Text',lettering))+
         row(select('layout','Layout',layouts),s.overlay?select('object','Object',objects):select('chart','Graphic',graphics))+
         row(select('cut','Transition',cuts),'<label>Duration (s)<input type="number" min=".1" max="3600" step="any" data-field="sec" value="'+s.sec+'"></label>')+
-        ((target?!index:!choice)?'<small>This is the first scene. Transitions play when a scene comes before it.</small>':!target?'<small>Transitions preview from the preceding preset.</small>':'')+
+        select('action','Object sequence',stageActions)+
         (!s.overlay&&recipes[choice]?.object?btn('foreground',icon('layers',16)+'Add foreground object','','outline full'):'')+
         heading('Timing')+slider('power','Intensity',0,120)+slider('speed','Entrance speed',50,200,5)+slider('delay','Text delay',0,45)+
         (f.cut==='Cut'?'':slider('cutTime','Transition length',.1,.95,.05,'s'))+
@@ -304,10 +305,11 @@ export function openLab({$,main,state,logo,I,esc,toast,save}){
     const out=$('#mlValidation')
     if(!out)return true
     const valid=validData(s.fx)
-    out.textContent=valid?'':s.fx.chart==='Counter'?'Set a target or enter two numbers.':'Use 2–16 numeric values.'
+    out.textContent=valid?'':s.fx.action==='Seats'?'Enter 1–200 whole seats without a unit.':s.fx.chart==='Counter'?'Set a target or enter two numbers.':'Use 2–16 numeric values.'
     return valid
   }
   function validData(f){
+    if(f.action==='Seats')return f.chart==='Counter'&&!!seatCount(f)
     if(f.chart==='None'||f.chart==='Route')return true
     const list=f.values.split(',')
     return list.length<=(f.chart==='Counter'?2:16)&&list.length>=(f.chart==='Counter'?1:2)&&list.every(v=>v.trim()&&Number.isFinite(Number(v))&&Math.abs(Number(v))<=1e12)
@@ -380,7 +382,7 @@ export function openLab({$,main,state,logo,I,esc,toast,save}){
   holder.onchange=e=>{
     if(pin)setPin()
     const el=e.target,k=el.dataset.field
-    if(k==='text'&&s.fx.autoCounter&&section==='Content'){
+    if(k==='text'&&(s.fx.autoCounter||s.fx.autoAction)&&section==='Content'){
       const hasData=!!fields.querySelector('[data-field=values]')
       if(hasData!==(s.fx.chart==='Counter'))controls()
     }
@@ -392,6 +394,15 @@ export function openLab({$,main,state,logo,I,esc,toast,save}){
     }
     if(el.tagName==='SELECT'&&k){
       const patch={[k]:el.value}
+      if(k==='action'){
+        patch.autoAction=false
+        if(el.value==='Seats'){
+          patch.chart='Counter';patch.unit='';patch.autoCounter=false
+          if(!seatCount(s.fx))patch.values=s.text.match(/\b(\d{1,3})\s*(?:seats?|सीट)/i)?.[1]||''
+          section='Content';mobileTab='Content';tabs()
+        }else if(el.value!=='None'&&el.value!=='Petals'){patch.chart='None';patch.autoCounter=false}
+      }
+      if(k==='chart'&&s.fx.action!=='Petals'){patch.action='None';patch.autoAction=false}
       if(k==='object'&&el.value!=='Drop'&&s.fx.cueAt==='contact')patch.cueAt=0
       if(k==='plate'){
         const palettes={Paper:['#f6edda','#1d1d1b'],Ink:['#1b1c1e','#ffffff'],Studio:['#ff521c','#ffffff']}
@@ -520,4 +531,3 @@ export function openLab({$,main,state,logo,I,esc,toast,save}){
     if(!saved)for(const item of files)discardUpload(item.ref).catch(()=>{})
   }
 }
-

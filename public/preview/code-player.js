@@ -80,6 +80,10 @@ function playerBridge(files, extraLines) {
     if (!explicit || !duration) duration = Math.max(duration,cssDuration)
     if (!Number.isFinite(duration) || duration > 86400) duration = 30
     const auxiliary = explicit && window.gsap?.globalTimeline !== timeline ? window.gsap?.globalTimeline : null
+    // Drive an explicit reel timeline and its playhead from the same clock.
+    // Background throttling and GSAP lag smoothing can otherwise desynchronise them.
+    const controlled=hasGSAP&&!!explicit&&duration===timeline.totalDuration()
+    if(controlled)timeline.pause()
     let running=false, t=0, base=0, raf=0, last=-100
     function update() { post('position', {t,running}) }
     function sync(target) {
@@ -100,6 +104,7 @@ function playerBridge(files, extraLines) {
       if (!running) return
       t=Math.max(0,(now-base)/1000)
       if (t>=duration) { sync(duration);pause();return }
+      if (controlled) timeline.totalTime(t,false)
       if (now-last>=33) {update();last=now}
       raf=requestAnimationFrame(frame)
     }
@@ -107,7 +112,7 @@ function playerBridge(files, extraLines) {
       if (!duration || running) return
       if (t>=duration) sync(0)
       auxiliary?.play()
-      if (hasGSAP) timeline.play()
+      if (hasGSAP&&!controlled) timeline.play()
       animations.forEach(a=>a.play())
       base=performance.now()-t*1000
       running=true
@@ -133,7 +138,7 @@ export async function buildDocument(source, files) {
   const raw=unwrap(source)
   if(!/<(?:!doctype|[a-z][\w:-]*[\s/>])/i.test(raw))
     throw Error('Paste a complete HTML reel or a fragment with HTML tags. Put JavaScript inside a <script> tag.')
-  const gsap = await runtime()
+  const gsap = /<script data-reelcraft-gsap>/.test(raw)?'':await runtime()
   // Core GSAP is bundled. Pasted CDN tags must not install a second ticker.
   const keepLines=text=>text.replace(/[^\n]/g,'')
   const body=raw.replace(/^\s*<!doctype[^>]*>/i,keepLines)

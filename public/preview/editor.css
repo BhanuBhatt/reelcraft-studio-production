@@ -270,3 +270,56 @@
   .code-media .heading{gap:3px}
   .code-media .outline{padding-inline:7px}
 }
+.src-parts{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.src-parts button{flex:1;border-radius:8px;border:1px solid var(--line);padding:6px 5px;font-size:12px;white-space:nowrap}
+.src-parts button.current{background:var(--soft);border-color:var(--orange);color:var(--deep)}
+.src-parts img{width:26px;height:26px;object-fit:contain}
+@media(min-width:821px){
+ .on-studio .studio-top{height:50px;padding:0 15px;font-size:13px}
+ .studio-top .wordmark img{width:27px;height:27px}
+ .studio-top .primary,.studio-top .outline,.code-panel .primary{font-size:13px;min-height:31px;padding:6px 13px;border-radius:8px}
+ .on-studio .studio-top .wordmark{font-size:19px}
+ .studio-top .to-projects{font-size:13px}
+ .on-studio .desk,.on-studio .coding{height:calc(100dvh - 50px);min-height:350px}
+ .desk{--l:clamp(242px,21vw,316px);--r:clamp(280px,24.5vw,365px)}
+ .desk[data-panel=Code]:not(.hide-right){--r:clamp(328px,34vw,520px)}
+ .desk h3,.code-panel h3{font-size:16px}
+ .section-head,.panel-tabs{height:43px;padding:0 10px}
+ .panel-tabs button:not(.tool){padding:0 4px;font-size:13px}
+ .ai-icon{width:25px;height:25px}
+ .desk .messages,.desk .panel-body,.code-panel{padding:13px}
+ .desk .messages,.desk .messages p,.desk #instruction,.code-status,.panel-body label,.code-panel #code{font-size:13px}
+ .desk .welcome .steps{margin:0 0 10px}
+ .desk .steps summary,.desk .steps div{font-size:12px;padding-block:9px}
+ .desk .steps div{padding-top:0}
+ .desk .ask{padding:10px}
+ .desk .pillbtn{padding:5px 8px;font-size:12px}
+ .desk .stage-mat{padding:12px;background:#f3f2ef}
+ .desk .timeline,.coding .timeline{padding:6px 14px 9px}
+ .desk .transport,.coding .transport{font-size:12px}
+ .desk .transport .roundplay,.coding .transport .roundplay{height:32px;width:32px}
+ .desk #seek,.coding #seek{margin:8px 0;height:4px}
+ .desk .segment{height:35px}
+ .desk .audio-track button{height:22px;font-size:11px}
+ .desk #sceneFind{padding:7px 11px;margin-bottom:10px;font-size:13px;min-height:32px}
+ .desk #sceneList{display:grid;gap:6px;grid-template-columns:minmax(0,1fr)}
+ .scene-block{border-radius:9px}
+ .scene-block .shot{padding:8px 36px 8px 8px;gap:9px}
+ .scene-block .shot img{height:55px;width:36px;flex-shrink:0}
+ .scene-block .shot b{font-size:13px;line-height:1.32}
+ .scene-block .shot small{font-size:11px;margin:0 0 4px}
+ .scene-block .scene-actions{gap:0;top:3px;right:3px}
+ .scene-block .quick button{padding:4px;font-size:12px}
+ .code-panel .code-media{margin:6px 0 0;padding-top:9px}
+ .code-panel .heading{margin:0 0 6px}
+}
+@media(min-width:821px) and (max-width:990px){
+ .desk[data-panel=Code]:not(.hide-right){--l:0px}
+ .desk[data-panel=Code]:not(.hide-right) .director{visibility:hidden}
+ .desk .transport{font-size:11px;gap:2px}
+ .desk .transport .row{gap:0}
+ .desk .transport .tool{width:25px;flex-basis:25px}
+ .desk .timeline{padding-inline:8px}
+ .desk .transport #sceneCount{font-size:0}
+ .desk .transport{grid-template-columns:0 auto auto}
+}

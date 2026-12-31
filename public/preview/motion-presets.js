@@ -35,7 +35,7 @@ export function example(i){
 export function applyLook(i,s){
   const sample=example(i),data=sample.fx
   // In a creator's scene only motion and layout change. No sample copy or data.
-  const fx={...baseFX,...s.fx,layout:data.layout,type:data.type,object:data.object,cut:data.cut,
+  const fx={...baseFX,...s.fx,action:'None',autoAction:false,layout:data.layout,type:data.type,object:data.object,cut:data.cut,
     grain:data.grain,speed:data.speed,power:data.power,cue:data.cue,cueAt:data.cueAt}
   if(sample.fx.chart!=='None'){
     fx.chart=data.chart
@@ -49,4 +49,3 @@ export function applyLook(i,s){
   if(i===0&&fx.plate==='Photo'&&!s.overlay)fx.layout='Editorial'
   return {...s,motion:sample.motion,fx}
 }
-

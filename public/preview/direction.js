@@ -1,4 +1,5 @@
 // Direction is data. Neither uploaded copy nor model output can add executable code.
+import {seatCount,layerRefs} from './stage-actions.js'
 import {baseFX,cameras,lettering,cuts,sounds} from './motion.js'
 import {visual,upgrade,uid} from './project.js'
 import {source} from './media.js'
@@ -251,8 +252,19 @@ export function artBrief(b,shot,style,ratio){
   const finish=shot.prop?'Isolated centered object on solid white #FFFFFF. Keep the whole outline clear. No cast shadow.':(mood[style]||mood.Cinematic)+'. '+(shot.fx.layout==='Editorial'?'Subject in lower half, uncluttered upper third.':'Subject in upper half, uncluttered lower third.')
   return (ratio+' frame. '+visual+'. '+finish+' Narration for context only: “'+b.text.slice(0,340)+'”. No words, logo or watermark.').slice(0,1600)
 }
+export function suggestAction(b,fx,political){
+  if(!b.text||fx.plate==='Studio')return 'None'
+  if(b.subject==='seats'&&/\bseats?\b|सीट/i.test(b.text)&&fx.chart==='Counter'&&seatCount(fx))return 'Seats'
+  if(fx.chart&&fx.chart!=='None')return 'None'
+  if(/\b(cannons?|topon|topo|topon ki|gun salute)\b|तोप/i.test(b.text))return 'Salute'
+  if(b.subject==='wallet'&&political&&b.point)return 'Balance'
+  if(b.subject==='goat'&&political&&fx.plate==='Photo')return 'Petals'
+  if(b.subject==='election'&&/\b(kursi|throne|jeet\w*|win|won)\b|कुर्सी|जीत/i.test(b.text))return 'Throne'
+  return 'None'
+}
 export function assemble(beats,shots,schedule,options){
   const {name,ratio,style,brand,prompts=[],engine='Local rules'}=options
+  const political=beats.some(b=>['seats','election'].includes(b.subject))
   const scenes=beats.map((b,i)=>{
     const shot=shots[i],fx={...shot.fx}
     const sec=schedule.times[i]
@@ -263,6 +275,12 @@ export function assemble(beats,shots,schedule,options){
     if(shot.ref==='goat'){fx.layout='Caption';fx.power=70}
     if(shot.ref==='goat-1')fx.layout='Editorial'
     if(shot.fx.type==='Marker'&&!shot.ref&&shot.fx.plate==='Ink')fx.type='Kinetic'
+    fx.action=sec<.72?'None':suggestAction(b,fx,political)
+    if(fx.action!=='None'){
+      fx.autoAction=true
+      if(fx.action==='Salute')Object.assign(fx,{plate:'Ink',ground:'#422012',ink:'#fffaf0',cue:'Impact',cueAt:28})
+      if(fx.action==='Balance')Object.assign(fx,{cue:'Impact',cueAt:51})
+    }
     const direction={intent:shot.intent,reason:shot.concept,look:shot.look,subject:shot.subject||'',matched:!!(shot.ref||shot.prop)}
     const ref=shot.ref||(!products.includes(shot.subject)&&archive[shot.subject]?.[0])||'m-alps'
     const variant=ref.match(/^([a-z]+)-([12])$/)
@@ -276,7 +294,7 @@ export function assemble(beats,shots,schedule,options){
     if(s.direction.look!=='Pause')continue
     const near=scenes[i-1]?.text?scenes[i-1]:scenes[i+1]
     if(near)Object.assign(s,{art:near.art,variant:near.variant,overlay:near.overlay,scale:near.scale,y:near.y,motion:'Still',
-      fx:{...near.fx,type:'Static',cut:'Cut',object:'Still',cue:'Off',chart:'None',autoCounter:false,note:'',label:''}})
+      fx:{...near.fx,action:'None',autoAction:false,type:'Static',cut:'Cut',object:'Still',cue:'Off',chart:'None',autoCounter:false,note:'',label:''}})
   }
   return upgrade({id:uid(),name,ratio,brand:{...brand},sfx:scenes.some(s=>s.fx.cue!=='Off'),volume:80,code:'',assets:[],captions:true,captionStyle:'Highlight',scenes,
     direction:{engine,style,timing:schedule.timing,snaps:schedule.snaps,tail:schedule.tail}})
@@ -296,7 +314,7 @@ export function variants(s){
     const add=(name,art,variant,motion,type,layout,cue,prompt)=>{
       const ref='assets/'+art+(variant?'-'+variant:'')+'.webp'
       if(ref===current&&fx.plate==='Photo')return
-      choices.push({name,fields:{art,variant,motion,fx:{...fx,chart:'None',plate:'Photo',type,layout,cue,cueAt:7,ink:'#fffaf0'},prompt,
+      choices.push({name,fields:{art,variant,motion,fx:{...fx,action:variant?'None':fx.action,chart:'None',plate:'Photo',type,layout,cue,cueAt:7,ink:'#fffaf0'},prompt,
         direction:{...s.direction,look:'Photo',matched:true,reason:prompt.split('.')[0]+'.'}}})
     }
     add('At the mic','goat',0,'Crash zoom','Kinetic','Caption','Impact','Photorealistic Indian goat by two microphones, a single garland, mustard backdrop. No text.')
@@ -310,14 +328,14 @@ export function variants(s){
   return choices
 }
 export function mediaRefs(s){
-  return [s.fx?.plate==='Photo'?source(visual(s)):null,source(s.overlay)].filter(Boolean)
+  return [s.fx?.plate==='Photo'?source(visual(s)):null,source(s.overlay),...layerRefs(s).map(source)].filter(Boolean)
 }
 export function reviewIssues(p){
   const notes=[]
   p.scenes.forEach((s,i)=>{
     if(!s.text)return
     if(count(s.text)/s.sec>4.8)notes.push({i,message:'Fast reading pace. Consider more time.'})
-    if(s.direction?.look==='Headline'&&!s.asset&&!s.overlay)notes.push({i,message:'Type only. Add a photo if you prefer.'})
+    if(s.direction?.look==='Headline'&&(!s.fx.action||s.fx.action==='None')&&!s.asset&&!s.overlay)notes.push({i,message:'Type only. Add a photo if you prefer.'})
   })
   if(p.direction?.tail>.05)notes.push({i:p.scenes.length-1,message:'Recording continues after the last subtitle. Extend the ending to keep the full audio.'})
   if(p.direction?.tail<-.05)notes.push({i:p.scenes.length-1,message:'The last subtitle ends after the recording.'})
@@ -346,7 +364,9 @@ export function localDirection(s,request){
 }
 export function syncCounter(s,fields){
   if(!s?.direction||typeof fields.text!=='string'||s.text===fields.text||fields.fx)return fields
-  if(!s.fx?.autoCounter)return fields
-  const point=dataPoint(fields.text)
-  return {...fields,fx:{...s.fx,autoCounter:true,chart:point?'Counter':'None',...point}}
+  if(!s.fx?.autoCounter&&!s.fx?.autoAction)return fields
+  const point=dataPoint(fields.text),fx={...s.fx}
+  if(fx.autoCounter)Object.assign(fx,{chart:point?'Counter':'None',...point})
+  if(fx.autoAction)fx.action=suggestAction({text:fields.text,subject:topicOf(fields.text),point},fx,true)
+  return {...fields,fx}
 }

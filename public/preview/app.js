@@ -13,7 +13,13 @@ const $=s=>document.querySelector(s)
 const main=$('#main'), dlg=$('#dialog')
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const read=(name,fallback)=>{try{return JSON.parse(localStorage.getItem('rc-preview:'+name))??fallback}catch{return fallback}}
-function save(name,data){try{localStorage.setItem('rc-preview:'+name,JSON.stringify(data))}catch{toast('Storage full. Changes stay in this tab only.')}}
+function save(name,data){
+  if(name==='projects')data=data.map(project=>{
+    if(!project.storedSource||project.kind!=='code')return project
+    const {code,...metadata}=project
+    return metadata
+  })
+  try{localStorage.setItem('rc-preview:'+name,JSON.stringify(data))}catch{toast('Storage full. Changes stay in this tab only.')}}
 const state={mode:'Idea', draft:{Idea:'',Script:'',Code:''},ratio:'9:16',duration:'Auto',style:0,category:'All',query:'',example:-1,first:0,voice:null,
   stars:read('stars',[]),projects:read('projects',[]),brand:read('brand',{name:'',color:'#ff5a27',font:'Bebas Neue'}),media:{},project:null}
 const time=secs=>String(Math.floor(secs/60)).padStart(2,'0')+':'+String(Math.floor(secs%60)).padStart(2,'0')
@@ -80,13 +86,13 @@ function featured(){
 }
 function home(){
   main.innerHTML=`<section class="hero">${decor}<div class="hero-content">${h1}
-    <p>Start with an idea, script, or voiceover. Shape your first cut in the editor.</p>
+    <p>Start with a script, voiceover or code.</p>
     <div id="composer"></div><div id="examples"></div></div></section>
     <section class="container shelf"><div class="row heading"><h2>Featured templates</h2>
     <div class="row"><a class="see" href="#templates">View all</a>
     <div class="slider">${ic('slide','left','Previous templates','-1')}${ic('slide','right','Next templates','1')}</div></div></div>
     <div class="gallery" id="featured"></div></section>
-    <footer class="container"><span>ReelCraft Studio &nbsp; / &nbsp; Design preview</span>${brandButton()}</footer>`
+    <footer class="container"><span>ReelCraft Studio</span>${brandButton()}</footer>`
   composer();featured()
 }
 function gallery(){

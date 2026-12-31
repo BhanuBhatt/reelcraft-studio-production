@@ -1,3 +1,4 @@
+import {readReel} from './export-helper.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {readFile} from 'node:fs/promises'
@@ -125,10 +126,10 @@ test('standalone HTML has local engine, escaped copy, captions, motion, embedded
   const output=await standalone(p)
   assert.ok(output.startsWith('<!DOCTYPE html>'))
   assert.match(output,/STUDIO_TIMELINE/)
-  assert.match(output,/"captionStyle":"Highlight"/)
+  assert.match(output,/"captionStyle": "Highlight"/)
   assert.doesNotMatch(output,/<script>alert\(/)
-  assert.match(output,/"images":\["data:;base64,/)
-  assert.equal(output.match(/<\/script>/g).length,2)
+  assert.match(output,/reel.images = \["data:;base64,/)
+  assert.equal(output.match(/<\/script>/g).length,4)
 })
 
 test('one file renders across all scenes and embeds a repeated visual once',async t=>{
@@ -140,9 +141,32 @@ test('one file renders across all scenes and embeds a repeated visual once',asyn
   globalThis.FileReader=class {async readAsDataURL(blob){this.result='data:;base64,'+Buffer.from(await blob.arrayBuffer()).toString('base64');this.onload()}}
   t.after(()=>{if(orig)globalThis.FileReader=orig;else delete globalThis.FileReader})
   const output=await standalone(p)
-  const data=JSON.parse(output.split(')({"scenes":').pop().split(',16)</script>')[0].replace(/^/,'{"scenes":'))
+  const data=readReel(output)
   assert.equal(data.images.length,3)
   assert.equal(data.scenes.length,4)
   assert.equal(data.scenes[0].image,data.scenes[3].image)
   assert.equal(data.scenes[2].image,2)
+})
+test('linked source follows the selected project, scene history and undo without stored HTML',async()=>{
+  const {standaloneSource}=await import('../public/preview/render.js')
+  const a=reel(),b=reel(),before=standaloneSource(a)
+  const edited='Only this project </script> ✓'
+  commit(a,'Caption',[{key:a.scenes[0].key,set:{text:edited}}])
+  const next=standaloneSource(a),data=readReel(next)
+  assert.equal(data.scenes[0].text,edited)
+  assert.ok(!next.includes(edited))
+  assert.equal(standaloneSource(b),before)
+  assert.equal(a.code,'')
+  assert.ok(next.indexOf('Only this project')<next.indexOf('function makeRenderer'))
+  assert.match(next,/STUDIO_TIMELINE/)
+  travel(a);assert.equal(standaloneSource(a),before)
+})
+test('sandbox uses one animation clock for explicitly controlled HTML projects',async()=>{
+  const {buildDocument,projectName}=await import('../public/preview/code-player.js')
+  const source='<!DOCTYPE html><html><head><title>Test draft</title></head><body><script data-reelcraft-gsap>/* bundled */</script></body></html>'
+  const doc=await buildDocument(source,new Map())
+  assert.equal(projectName(source),'Test draft')
+  assert.match(doc,/if \(controlled\) timeline.totalTime\(t,false\)/)
+  assert.equal(doc.split('/* bundled */').length,2)
+  assert.match(doc,/default-src 'none'/)
 })

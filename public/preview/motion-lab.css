@@ -171,3 +171,21 @@
 .ml-placing .rc-current :is(.rc-world,.rc-graphic){transform:none!important}
 .ml-fields button[data-lab^=pin-]{min-width:0;padding:9px 5px;font-size:14px}
 .ml-fields button[data-lab^=pin-][aria-pressed=true]{background:var(--soft);color:var(--deep);border-color:var(--orange)}
+@media(min-width:861px){
+ .ml{--pad:15px;grid-template-rows:50px minmax(0,1fr);grid-template-columns:clamp(245px,22vw,330px) minmax(0,1fr) clamp(282px,24vw,356px)}
+ .ml-bar h2,.ml-bar .wordmark{font-size:18px}
+ .ml-tools .primary,.ml-cancel{font-size:13px;min-height:31px;padding:6px 13px;border-radius:8px}
+ .ml-title{margin:15px var(--pad) 12px}
+ .ml-title h3,.ml-caption h3{font-size:16px}
+ .ml-filter{margin-bottom:12px}
+ .ml-filter button,.ml-fields label,.ml-all{font-size:12px}
+ .ml-card-list{gap:13px 10px}
+ .ml-fields{padding:13px var(--pad)}
+ .ml-fields :is(label input:not([type=range]),label select,label textarea){font-size:13px;padding:7px 8px}
+ .ml-fields .ml-pair{margin-top:11px;gap:9px}
+ .ml-controls{padding:8px 13px 10px}
+ .ml-tabs{height:43px;gap:16px}
+ .ml-tabs button,.ml-time{font-size:13px}
+ .ml-fields h4{font-size:15px;margin-top:15px;padding-top:13px}
+ .ml-mat{background:#f3f2ef}
+}

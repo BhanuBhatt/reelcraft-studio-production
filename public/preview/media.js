@@ -26,8 +26,16 @@ export async function put(file,project){
   urls.set(ref,URL.createObjectURL(file))
   return ref
 }
+// Store large HTML separately so pasted projects and media-rich copies cannot crowd
+// other storyboards out of localStorage. The project owns its own IndexedDB key.
+export function saveSource(id,html){
+  return transaction('readwrite',s=>s.put(html,'media:'+id+':source'))
+}
+export function loadSource(id){
+  return transaction('readonly',s=>s.get('media:'+id+':source'))
+}
 export async function restore(p){
-  const refs=new Set([...p.assets.map(a=>a.ref),p.voiceRef,...p.scenes.flatMap(s=>[s.asset,s.overlay])])
+  const refs=new Set([...p.assets.map(a=>a.ref),p.voiceRef,...p.scenes.flatMap(s=>[s.asset,s.overlay,s.part0,s.part1])])
   for(const item of [...(p.history||[]),...(p.future||[])]){
     for(const step of item.steps)if(step.meta){refs.add(step.before?.voiceRef);refs.add(step.after?.voiceRef)}
   }

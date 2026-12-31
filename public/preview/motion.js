@@ -1,6 +1,7 @@
-
+import {actionCSS,mountAction,balancePose,seatPlan,seatCount,layerRefs} from './stage-actions.js'
+export {layerRefs} from './stage-actions.js'
 // Inline the same styles and sampler in the HTML player, including procedural textures.
-export const motionCSS=`
+export const motionCSS=`${actionCSS}
 .rc-stage{isolation:isolate;position:relative;overflow:hidden;container-type:inline-size;background:#1e1e1e;line-height:1}
 .rc-stage [hidden]{display:none!important}
 .rc-stage *{box-sizing:border-box}
@@ -65,11 +66,15 @@ export const motionCSS=`
 `
 
 // Normalize defaults only once per scene revision. Legacy projects keep their original treatment.
-export function compose(s,project,image,overlay){
+export function compose(s,project,image,overlay,parts=layerRefs(s)){
+  const fx=s.fx?effect(s):{...baseFX,type:'Static',cue:'Whoosh',power:80,grain:0,object:'Still',y:43,legacy:true}
+  if(fx.action==='Seats'&&(fx.chart!=='Counter'||!seatCount(fx)))fx.action='None'
+  const staged=fx.action!=='None'&&fx.action!=='Petals'
+  if(staged){fx.rule=false;fx.chart='None'}
   const {text,sec,motion,font,color,scale,y}=s
   return {text,sec,motion,font,color,scale,y,pages:s.direction?captionPages(text,sec):null,captionStyle:s.captionStyle||project.captionStyle,
     captions:s.captions??project.captions,image,overlay,
-    fx:s.fx?effect(s):{...baseFX,type:'Static',cue:'Whoosh',power:80,grain:0,object:'Still',y:43,legacy:true}}
+    parts,fx}
 }
 // Use the same word groups in the live preview, the editor and the embedded player.
 // Avoid splitting a quantity from its unit or leaving one trailing word on screen.
@@ -108,7 +113,7 @@ export function captionPages(text,sec){
   })
 }
 export function runtimeCode(){
-  return [locate,sceneWindow,cueOffset,cueCrossed,routePath,camera,transition,makeRenderer].map(fn=>fn.toString()).join('\n')
+  return [seatCount,seatPlan,balancePose,mountAction,locate,sceneWindow,cueOffset,cueCrossed,routePath,camera,transition,makeRenderer].map(fn=>fn.toString()).join('\n')
 }
 
 
@@ -123,7 +128,7 @@ export const sounds=['Off','Whoosh','Click','Impact','Shutter']
 export const plates=['Photo','Studio','Paper','Ink']
 export const art=['sprint','phones','compact','record','alps','runner','coast']
 export const file=id=>'assets/m-'+id+'.webp'
-export const baseFX={layout:'Caption',plate:'Photo',type:'Word rise',object:'Float',cut:'Cut',chart:'None',cue:'Off',power:70,speed:100,
+export const baseFX={action:'None',layout:'Caption',plate:'Photo',type:'Word rise',object:'Float',cut:'Cut',chart:'None',cue:'Off',power:70,speed:100,
   ground:'#ff5728',ink:'#ffffff',label:'',note:'',grain:12,delay:0,values:'12, 34, 65, 54, 82',unit:'%',from:'',to:'',x:50,tilt:0,focusX:50,focusY:50,startX:16,startY:71,endX:83,endY:58,volume:55,cutTime:.45,cueAt:0}
 export const effect=scene=>({...baseFX,...scene.fx})
 export function sceneWindow(s,t){
@@ -218,13 +223,14 @@ export function makeRenderer(root){
     const frame=node(root,cls),canvas=node(frame,'scene')
     const world=node(canvas,'world'),bg=node(world,'photo','img')
     const halo=node(world,'halo'),wash=node(canvas,'wash')
+    const action=node(canvas,'action')
     const meta=node(canvas,'meta'),star=node(meta,'burst','span'),label=node(meta,'label','span')
     const lines=node(canvas,'streaks')
     for(let i=0;i<8;i++)node(lines,'streak','i')
     const type=node(canvas,'type'),shade=node(canvas,'shadow'),prop=node(canvas,'object','img')
     const graphic=node(canvas,'graphic'),note=node(canvas,'note'),sig=node(canvas,'brand')
     const grain=node(canvas,'grain')
-    return {frame,canvas,world,bg,halo,wash,meta,label,star,lines,type,shade,prop,graphic,note,sig,grain}
+    return {frame,canvas,action,world,bg,halo,wash,meta,label,star,lines,type,shade,prop,graphic,note,sig,grain}
   }
   root.replaceChildren();root.classList.add('rc-stage')
   const last=stack('previous'),paper=node(root,'paper-edge'),now=stack('current')
@@ -335,7 +341,7 @@ export function makeRenderer(root){
       const width=big?176:129
       const limit=poster?46:f.layout==='Split'?27:f.layout==='Caption'?18:25
       const scale=ratio==='16:9'?.54:ratio==='1:1'?.76:1
-      const size=Math.min(big?limit:limit*.71,width/(maxWord+.05),(poster?109:84)/Math.sqrt(Math.max(1,str.length))*(big?1:.78))
+      const size=Math.min(a.staged?(big?10:7.6):Infinity,big?limit:limit*.71,width/(maxWord+.05),(poster?109:84)/Math.sqrt(Math.max(1,str.length))*(big?1:.78))
       title.style.fontFamily='"'+font+'",sans-serif'
       title.style.fontWeight=font==='DM Sans'?'700':'400'
       title.style.fontStyle=font==='Fraunces'?'italic':'normal'
@@ -356,7 +362,7 @@ export function makeRenderer(root){
       })
       // Refit on scene, face, size or caption change. No per-frame layout loop.
       if(title.offsetWidth){
-        const h=title.parentElement.clientHeight*(f.chart!=='None'?.26:f.layout==='Split'?.35:s.overlay&&poster?.237:.59)
+        const h=title.parentElement.clientHeight*(a.staged?.147:f.chart!=='None'?.26:f.layout==='Split'?.35:s.overlay&&poster?.237:.59)
         for(let i=0;i<12&&(title.scrollWidth>title.clientWidth+1||title.offsetHeight>h);i++)
           title.style.fontSize=parseFloat(title.style.fontSize)*.9+'cqw'
       }
@@ -391,6 +397,10 @@ export function makeRenderer(root){
     const box=a.canvas
     if(a.scene!==s){
       a.scene=s;a.page=-1
+      if(f.action&&f.action!=='None')box.dataset.action=f.action
+      else delete box.dataset.action
+      a.staged=!!box.dataset.action&&f.action!=='Petals'
+      a.actionFrame=mountAction(a.action,s,node)
       box.dataset.plate=f.plate;box.dataset.layout=f.layout;box.dataset.ratio=ratio
       box.dataset.dim=!!f.contrast;box.dataset.rule=!!f.rule&&f.layout==='Cover'&&f.chart==='None';box.dataset.chart=f.chart;box.dataset.lettering=f.type
       box.style.setProperty('--rc-color',f.ground)
@@ -403,7 +413,7 @@ export function makeRenderer(root){
       a.note.textContent=f.note;a.note.hidden=!f.note
       a.sig.textContent=brand.name||'';a.sig.hidden=!brand.name
       a.grain.style.opacity=f.grain/100
-      a.lines.hidden=f.layout!=='Poster'||f.chart!=='None'
+      a.lines.hidden=a.staged||f.layout!=='Poster'||f.chart!=='None'
       a.bg.style.objectPosition=f.focusX+'% '+f.focusY+'%'
       a.prop.style.left=f.x+'%';a.prop.style.top=(s.y||f.y||51)+'%'
       // Reserve headline and footer space on square and landscape product shots.
@@ -449,6 +459,7 @@ export function makeRenderer(root){
     }
     a.grain.style.transform='translate('+(Math.floor(t*13)%4-2)+'%,'+(Math.floor(t*17)%4-2)+'%)'
     typography(a,s,f,brand,ratio,t,p)
+    a.actionFrame?.(p)
     a.update?.(clamp(t/Math.min(s.sec*.78,1.84*100/f.speed)))
   }
   function invalidate(){last.scene=now.scene=null}
@@ -471,4 +482,3 @@ export function makeRenderer(root){
   }
   return {paint,invalidate}
 }
-
