@@ -40,7 +40,7 @@ export function player(root){
       redraw=()=>renderer.paint(s,time,project.brand,project.ratio,prev)
       redraw()
     },
-    destroy(){observer.disconnect();document.fonts.removeEventListener('loadingdone',refresh);redraw=null}
+    destroy(){renderer.destroy();observer.disconnect();document.fonts.removeEventListener('loadingdone',refresh);redraw=null}
   }
 }
 const fonts=[['DM Sans','DMSans_700Bold'],['Bebas Neue','BebasNeue_400Regular'],['Fraunces','Fraunces_400Regular_Italic']]

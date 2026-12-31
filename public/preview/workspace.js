@@ -1,3 +1,6 @@
+import {approval,buildMotion,initialPlan,meter,respond,summary} from './director-plan.js'
+import {shotIndex} from './plan-engine.js'
+import {effect,locate} from './motion.js'
 import {memoryOf} from './plan-engine.js'
 import {layerRefs,props} from './stage-actions.js'
 import {extras,variants,localDirection,syncCounter} from './direction.js'
@@ -9,7 +12,7 @@ import { uid,total,start,label,motions,fonts,presets,catalog,visual,promptFor,di
 import { put,restore,saveSource,loadSource,pixels,png,source,waveform } from './media.js'
 import { art,file,cueCrossed } from './motion.js'
 import { player,poster,standalone,stageCSS,playSFX } from './render.js'
-import { discover,features,suggest,generateImage } from './director.js'
+import { discover,features,generateImage } from './director.js'
 
 export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic,toast,time,save,logo}){
   const style=document.createElement('style')
@@ -25,7 +28,6 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
   const sec=n=>Number(n.toFixed(1))+'s'
   const tabs=[['Scenes','layers'],['Assets','image'],['Audio','sound'],['Code','code']]
   let surface,codeView,p,at=0,pos=0,panel='Scenes',frame=0,clock=0,track=null,sfxCtx=null,editorEpoch=0,job,cutout,slot='asset',flow,cloud=false
-  let proposal=null
   const current=()=>p.scenes[at]
   const src=ref=>esc(source(ref)||'')
   const shot=s=>poster(s,esc)
@@ -72,7 +74,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     job?.abort();job=null;flow='';track=null
     surface?.destroy();surface=null
     codeView?.dispose();codeView=null
-    cutout=null;proposal=null
+    cutout=null
     document.body.classList.remove('focus-stage')
   }
   async function create(t,options={}){
@@ -91,7 +93,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     const id=location.hash.split('/')[1]
     p=state.projects.find(item=>item.id===id)
     if(!p){if(!id)return create(data('goat'),{ratio:'9:16'});location.replace('#projects');return}
-    at=pos=0;panel='Scenes';slot='asset';cloud=false
+    at=pos=0;panel='Scenes';slot='asset'
     if(p.kind==='code'||(!p.kind&&p.code?.trim())){
       p.kind='code'
       if(p.storedSource&&typeof p.code!=='string'){
@@ -111,6 +113,8 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
       return
     }
     upgrade(p)
+    if(p.studio?.phase==='planning')p.studio.phase='paused'
+    if(mobile()&&p.studio)panel='Director'
     at=Math.max(0,p.scenes.findIndex(s=>s.key===state.returnScene))
     state.returnScene=null;pos=start(p,at)
     const n=editorEpoch
@@ -118,18 +122,18 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
       <div class="studio-top board-top">
         <div class="row">${logo}<a href="#projects" class="to-projects" aria-label="My projects">${I('folder',17)}<span>My projects</span></a></div>
         ${action('rename','<span id="projectTitle">'+esc(p.name)+'</span>'+I('edit',15),'project-title')}
-        <div class="row control-group">${icon('undo','undo','Undo')}${icon('redo','redo','Redo')}${icon('history','history','Version history')}${action('export',I('download',17)+'Export','primary')}</div>
+        <div class="row control-group">${icon('undo','undo','Undo')}${icon('redo','redo','Redo')}${icon('history','history','Version history')}${icon('details','more','Project details')}${action('export',I('download',17)+'Export','primary')}</div>
       </div>
       <div class="desk" data-panel="Scenes">
         <aside class="director">
           <div class="section-head"><h3><span class="ai-icon">${I('sparkle',18)}</span> Director</h3>${icon('leftSide','side','Hide director')}</div>
-          <div class="messages"></div>
+          <div class="messages" role="log" aria-live="polite"></div>
           <div class="ask">
-            <div class="prompt-shortcuts"></div>
+            <div class="director-controls"></div>
             <form id="askForm">
               <div class="scope"></div>
-              <textarea id="instruction" rows="2" maxlength="600" aria-label="Describe a scene edit" placeholder="Describe a change…"></textarea>
-              <div class="send-row"><small id="provider">Local tools</small>${action('send',I('send',18),'send','','Send edit')}</div>
+              <textarea id="instruction" rows="2" maxlength="1600" aria-label="Ask the director" placeholder="Describe a change…"></textarea>
+              <div class="send-row"><small id="provider"></small>${action('send',I('send',18),'send','','Send edit')}</div>
             </form></div>
         </aside>
         <section class="playground workarea">
@@ -164,10 +168,11 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
       setupAudio()
       paint();drawTracks();renderPanel();scope()
     }).catch(()=>toast('Some local media could not be loaded.'))
-    discover().then(()=>{if(isHere(n)){provider();if(panel==='Assets')renderPanel()}})
+    if(p.studio?.phase==='new')void startDirector()
+    else discover().then(()=>{if(isHere(n)){provider();if(panel==='Assets')renderPanel()}})
   }
   function provider(){
-    $('#provider').innerHTML=features().text?action('engine',cloud?'Azure AI':'Local tools','engine'):features().local?'On-device AI':'Local tools'
+    if($('#provider'))$('#provider').textContent=features().text||features().local?'Director connected':'AI offline'
   }
   function setupAudio(){
     track?.pause()
@@ -224,30 +229,169 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
   }
   function scope(){
     const s=current()
-    $('.scope').innerHTML=`${shot(s)}Scene ${num(at+1)} · ${label(p,at)==='Hook'?'Hook':sec(s.sec)} ${s.locked?I('lock',13):''}`
-    $('.prompt-shortcuts').innerHTML=action('hooks',I('sparkle',15)+'3 hooks','pillbtn')+action('hint',I('magic',15)+'Shorten text','pillbtn','Shorten this caption')
-    if(s.art==='goat'&&!s.asset&&!s.variant&&at===0)$('.prompt-shortcuts').innerHTML+=action('hint','Mala hata do','pillbtn','Bakre ki mala hata do')
+    $('.scope').innerHTML=shot(s)+'Scene '+num(at+1)+(s.locked?' '+I('lock',13):'')
   }
   function messages(){
-    const s=$('.messages')
-    s.innerHTML=`<div class="welcome"><details class="steps"><summary>${I('check',16)} ${p.scenes.length} scenes · ${fmt(total(p))} ${I('down',15)}</summary>
-        ${p.direction?`<div>${I('check',15)} Initial cut · ${esc(p.direction.engine)}</div>
-        <div>${I('check',15)} ${esc(p.direction.timing)}</div>
-        <div>${I('check',15)} ${p.direction.checks} frames checked before editing</div>`:`<div>${I('check',15)} Split the storyboard</div>
-        <div>${I('check',15)} Set scene timings</div>
-        <div>${I('check',15)} Linked the visuals</div>
-        <div>${I('check',15)} Built the preview</div>`}
-      </details>
-      ${p.direction?action('editMemory',I('history',14)+' Project memory · '+(p.memory?'On':'Off'),'rp-editor-memory'):''}
-      <small>${p.messages.length?'':p.direction?'Try “Scene 2 slow reveal”':'Try “Scene 2 zoom in”'}</small></div>`
-      +p.messages.map(m=>`<div class="chat-line ${m.user?'mine':'reply'}">${m.user?'':'<div class="byline">'+I('sparkle',15)+' Director</div>'}${esc(m.text)}${m.action?action(m.action,esc(m.label),'outline full',m.value||''):''}</div>`).join('')
-      +(flow?`<div class="chat-line reply" role="status">${esc(flow)} ${action('cancel',I('close',14)+'Cancel','textbtn')}</div>`:'')
-    if(p.messages.length||flow)s.scrollTop=s.scrollHeight
+    const box=$('.messages')
+    if(!box)return
+    const phase=p.studio?.phase
+    const unavailable=phase==='offline'||phase==='failed'||phase==='paused'
+    const actionBar=job?'':phase==='plan'?action('buildMotion',I('play',13,true)+'Create reel','primary full'):
+      unavailable?'<div class="rc-next">'+action('continueDraft','Use draft','outline')+action('retryPlan','Retry AI','textbtn')+'</div>':''
+    const body=p.messages.map(m=>'<div class="chat-line '+(m.user?'mine':m.status?'event':'reply')+'">'+esc(m.text)+(m.action?action(m.action,esc(m.label),'outline full',m.value||''):'')+'</div>').join('')
+    const note=phase==='offline'?'<div class="rc-status">AI offline · '+(p.studio.topic?'Your idea is shown as a placeholder. Add lines in Scenes or retry AI.':'You can edit this draft manually.')+'</div>':''
+    const waiting=flow?'<div class="rc-progress" role="status">'+I('repeat',15)+esc(flow)+action('cancel',I('close',14),'','', 'Stop')+'</div>':''
+    box.innerHTML=body+note+waiting
+    $('.director-controls').innerHTML=actionBar
+    $('#instruction').placeholder=phase==='plan'?'Suggest changes, or say yes…':phase==='offline'?'Edit a scene, e.g. “text yellow”':'Ask about your reel…'
+    $('#askForm .send').disabled=!!job
+    box.scrollTop=box.scrollHeight
   }
   function say(text,extra={}){
-    p.messages.push({text,...extra})
-    p.messages=p.messages.slice(-24)
+    if(text)p.messages.push({text,...extra})
+    p.messages=p.messages.slice(-30)
     storeDraft();messages()
+  }
+  async function task(title,fn,initial=false){
+    if(job)return
+    const epoch=editorEpoch,owner=p,revision=p.revision,token=new AbortController()
+    const live=()=>isHere(epoch)&&owner===p&&!token.signal.aborted&&job===token
+    const progress=t=>{if(live()){flow=t;messages()}}
+    const billing=item=>{meter(owner,item);if(owner===p&&isHere(epoch))storeDraft();else if(state.projects.includes(owner))save('projects',state.projects)}
+    job=token;progress(title)
+    try{
+      const apply=await fn(token.signal,billing,progress)
+      if(!live())return
+      if(owner.revision!==revision){
+        if(initial)p.studio.phase='paused'
+        return say('You changed the draft. The pending suggestion was discarded.',{status:true})
+      }
+      apply?.()
+    }catch(e){
+      if(!live())return
+      if(initial)p.studio.phase='failed'
+      say(e.message||'The director was unavailable. Your draft is saved.',{status:true})
+    }finally{
+      if(job===token){job=null;flow='';messages();provider()}
+    }
+  }
+  function applyPlan(result){
+    if(result.plan){
+      const plan=result.plan
+      if(p.revision&&p.scenes.some(s=>s.locked||s.asset||s.part0||s.part1)){
+        p.studio.phase='ready'
+        return say('Kept your locked shots and media. Ask for a change to one scene instead.',{status:true})
+      }
+      const ops=p.scenes.map(s=>({key:s.key,remove:true}))
+      for(const scene of plan.scenes)ops.push({add:scene})
+      p.studio={...p.studio,phase:'paused'}
+      const next={...p.studio,phase:'plan',topic:''}
+      ops.push({meta:{direction:plan.direction,sfx:plan.sfx,studio:next,...(p.memory?{memory:memoryOf(plan,p.memory.note)}:{})}})
+      if(!change('Director plan',ops))return
+      at=0;pos=0;refresh()
+    }else if(result.phase)p.studio.phase=result.phase
+    say(result.reply||'',{status:false})
+  }
+  async function startDirector(){
+    if(job||!p.studio)return
+    if(p.revision>0){
+      const epoch=editorEpoch
+      p.studio.phase='plan';storeDraft();messages()
+      await discover()
+      if(!isHere(epoch))return
+      if(features().text||features().local){
+        return task('Reviewing your edits…',async(signal,billing)=>{
+          const answer=await respond(p,at,'Review the entire reel and suggest a plan without making edits.',signal,billing)
+          return ()=>say(answer.reply)
+        })
+      }
+      p.studio.phase='offline';messages();return
+    }
+    p.studio.phase='planning'
+    await task('Planning the shots…',async(signal,billing)=>{
+      await discover()
+      signal.throwIfAborted()
+      const result=await initialPlan(p,signal,billing)
+      return ()=>applyPlan(result)
+    },true)
+    if(panel==='Assets'&&$('.desk'))renderPanel()
+  }
+  async function createReel(indices){
+    if(job)return
+    if(!indices&&$('#instruction').value.trim())return toast('Send or clear the pending message first.')
+    const first=!indices
+    pause()
+    const shots=indices||p.scenes.map((_,i)=>i)
+    await task('Preparing the timeline…',async(signal,billing,progress)=>{
+      const result=await buildMotion(p,shots,signal,billing,progress)
+      return ()=>{
+        if(!change(first?'Build approved reel':'Animate scene',result.ops))return
+        jump(shots[0]||0)
+        const warnings=p.direction.notes?.length||0
+        say((result.failed?'Custom motion unavailable. Kept the editable draft.':first?'Reel ready.':'Motion updated.')+(warnings?' Review '+warnings+' layout note'+(warnings===1?'':'s')+' in Project details.':''),{status:true})
+        if(first&&!document.hidden)play()
+      }
+    })
+  }
+  function details(){
+    pause()
+    const refs=state.projects.filter(v=>v.id!==p.id&&v.kind!=='code'&&v.scenes?.length)
+    const usage=p.usage||{}
+    const cost=usage.unknown?'Partial · $'+(usage.usd||0).toFixed(5)+' known, '+usage.unknown+' unpriced':'$'+(usage.usd||0).toFixed(5)
+    const reports=[...new Set((p.direction?.notes||[]).map(n=>'Scene '+(n.i+1)+' · '+n.message))]
+    modal('Project details','<div class="rc-info"><p>Estimated API cost <b>'+cost+'</b></p><small>'+Number(usage.requests||0)+' requests · '+Number(usage.input||0)+' input / '+Number(usage.output||0)+' output tokens · '+Number(usage.images||0)+' images</small>'+
+      (p.direction?action('editMemory',I('history',14)+'Project memory · '+(p.memory?'On':'Off'),'textbtn'):'')+
+      '<div><h3>Compare drafts</h3><select id="referenceDraft" aria-label="Reference reel"><option value="">Select a saved storyboard</option>'+refs.map(r=>'<option value="'+esc(r.id)+'">'+esc(r.name)+'</option>').join('')+'</select><div id="compareDrafts"></div></div>'+
+      '<small>Counts describe the edits, not creative quality. Compare hook clarity, movement and pacing side by side.</small>'+
+      (p.direction?.checks?'<small>'+p.direction.checks+' frames sampled at build · '+(p.direction.fixed||0)+' automatic fixes. Custom artwork is isolated from layout checks.</small>':'')+
+      reports.map(m=>'<small>'+esc(m)+'</small>').join('')+
+      (p.direction?action('allPrompts',I('download',15)+'Image prompts','outline full'):'')+'</div>')
+    let fileURL='',seq=0
+    const picker=document.createElement('input')
+    picker.type='file';picker.accept='video/*';picker.hidden=true
+    const compareButton=document.createElement('button')
+    compareButton.className='textbtn';compareButton.textContent='Compare with a video file'
+    $('#referenceDraft').after(compareButton,picker)
+    compareButton.onclick=()=>picker.click()
+    const cleanup=()=>{if(fileURL)URL.revokeObjectURL(fileURL);fileURL=''}
+    $('#dialog').addEventListener('close',cleanup,{once:true})
+    picker.onchange=()=>{
+      if(!picker.files[0])return
+      cleanup();fileURL=URL.createObjectURL(picker.files[0]);$('#referenceDraft').value='';render()
+    }
+    const render=async()=>{
+      const epoch=++seq
+      const ref=refs.find(v=>v.id===$('#referenceDraft').value)
+      const host=$('#compareDrafts')
+      const list=ref?[p,ref]:[p]
+      if(ref)await restore(ref).catch(()=>{})
+      if(!host.isConnected||epoch!==seq)return
+      const stats=list.map(summary)
+      host.innerHTML='<div class="rc-comparisons">'+list.map((v,i)=>'<div><b>'+(i?'Reference':'Current')+'</b><div class="rc-swatch" style="aspect-ratio:'+v.ratio.replace(':','/')+'"></div></div>').join('')+'</div>'+
+        [['Duration','duration'],['Shots','shots'],['Visuals','visuals'],['Object / code shots','animated'],['Timing flags','warnings']].map(([k,v])=>'<p>'+k+'<b>'+stats.map(m=>m[v]).join(' / ')+'</b></p>').join('')+
+        '<input type="range" id="compareTime" min="0" max="1000" value="80" aria-label="Compare at the same percentage of each reel">'
+      let video
+      if(fileURL){
+        const side=document.createElement('div')
+        side.innerHTML='<b>Reference</b><video muted playsinline preload="metadata" style="width:100%;max-height:260px;display:block;margin-top:7px;border-radius:7px"></video>'
+        host.querySelector('.rc-comparisons').append(side)
+        video=side.querySelector('video');video.src=fileURL
+        video.onerror=()=>toast('This video format could not be played.')
+      }
+      const players=[...host.querySelectorAll('.rc-swatch')].map(el=>player(el))
+      const draw=()=>list.forEach((v,i)=>{
+        if(video&&Number.isFinite(video.duration))video.currentTime=video.duration*Number($('#compareTime').value)/1000
+        const {index,local}=locate(v.scenes,total(v)*Number($('#compareTime').value)/1000)
+        players[i].draw(v,index,local)
+      })
+      const watch=new MutationObserver(()=>{if(!host.contains(playersRoot)||!host.isConnected){players.forEach(v=>v.destroy());watch.disconnect()}})
+      const playersRoot=host.firstElementChild
+      watch.observe($('#dialog'),{subtree:true,childList:true})
+      $('#dialog').addEventListener('close',()=>{watch.disconnect();players.forEach(v=>v.destroy())},{once:true})
+      if(video)video.onloadedmetadata=()=>{if(host.contains(video))draw()}
+      $('#compareTime').oninput=draw;draw()
+    }
+    $('#referenceDraft').onchange=()=>{cleanup();render()};render()
   }
   function paint(showPoster=true){
     const duration=total(p),s=current()
@@ -333,7 +477,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
   }
   function sceneCards(){
     let offset=0
-    return `<div class="row heading"><h3>Storyboard <small>${p.scenes.length}</small></h3>${icon('addScene','plus','Add scene')}</div>
+    return `<div class="row heading"><h3>Storyboard <small>${p.scenes.length}</small></h3>${icon('details','more','Project details')}</div>
       ${p.scenes.length>5?'<input type="search" id="sceneFind" aria-label="Find a scene" placeholder="Search captions or #12">':''}
       <div id="sceneList">${p.scenes.map((s,i)=>{
         const timestamp=stamp(offset);offset+=s.sec
@@ -540,64 +684,41 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     jump(0);toast('Timings matched to narration length')
   }
 
-  function reviewChange(key,revision,fields){
-    const rows=Object.entries(fields).filter(([k])=>k!=='prompt').map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('')
-    proposal={key,revision,fields}
-    modal('Review scene '+num(at+1),'<p>Only the fields shown below will change.</p><dl class="review-summary">'+rows+'</dl>'+action('accept','Apply changes','primary full')+action('close','Keep current version','outline full'))
-  }
-  function accept(){
-    close()
-    const change=proposal
-    proposal=null
-    if(!change||change.key!==current().key||change.revision!==p.revision)return toast('This draft has changed. Ask again to refresh the suggestion.')
-    if(patch('Director suggestion',change.fields))say('Updated scene '+(at+1)+'. Use Undo to restore the previous version.')
-  }
+
   async function send(value){
     pause()
-    const field=$('#instruction')
-    const input=(value||field.value).trim()
+    const field=$('#instruction'),input=(value||field.value).trim()
     if(!input||job)return
     field.value=''
     say(input,{user:true})
-    if(/^undo$/i.test(input)){if(!p.history.length)return say('Nothing to undo.');history(false);return say('Restored the last version.')}
-    if(/^redo$/i.test(input)){if(!p.future.length)return say('Nothing to redo.');history(true);return say('Reapplied the edit.')}
-    const index=targetIndex(p,at,input)
-    if(!p.scenes[index])return say('There are '+p.scenes.length+' scenes in this reel. Pick one of them.')
-    jump(index)
-    const s=current()
-    if(s.locked)return say('Scene '+(index+1)+' is locked. Unlock it to continue.',{action:'unlockKey',value:s.key,label:'Unlock scene'})
-    if(/\bhooks?\b/i.test(input)&&/3|three|option|suggest|ideas/i.test(input))return hooks()
-    const motionEdit=localDirection(s,input)
-    if(motionEdit){
-      if(!at&&motionEdit.fx.cut!==s.fx.cut)return say('The first shot has no incoming transition. Try a later scene.')
-      const changed=patch('Adjust motion',motionEdit)
-      return say(changed?'Updated motion in scene '+(index+1)+'. Your words and timing are unchanged.':'This shot already uses those settings.')
+    if(/^(undo|redo)$/i.test(input))return history(/^redo$/i.test(input))
+    if(!p.studio){
+      p.studio={phase:'ready'}
+      p.direction??={style:'Auto style',engine:'Editor',timing:'Manual'}
+      p.scenes=p.scenes.map(s=>({...s,fx:effect(s),direction:s.direction||{intent:'Scene',look:'Photo'}}))
     }
-    if(/mala|garland|माला/i.test(input)&&/hata|ht[aao]|without|remove|हटा/i.test(input)&&s.art==='goat'&&!s.variant&&!s.asset){
-      patch('Use goat without garland',{asset:'assets/plain-goat.webp',assetName:'Goat without garland'})
-      return say('Used the no-garland photo from the library in scene '+(at+1)+'. Motion and timing are unchanged.')
-    }
-    if(/\b(visual|photo|image|picture|background|tasveer|mala|garland|regenerate)\b|(?:bakr[aie]|goat|बकर).*?(?:real|change|replace|हटा|badal)/i.test(input)&&!/caption|text|title|likh|line/i.test(input)){
-      slot='asset'
-      if(/alternate|variation|next visual/i.test(input)){regenerate();return say('Switched to another library image for scene '+(at+1)+'.')}
-      patch('Edit image prompt',{prompt:promptFor(p,s)+' '+input})
-      return say(features().image?'Review this image prompt before generating.':'Image generation is offline. I prepared a prompt for scene '+(at+1)+'. You can also pick a replacement in Assets.',{action:'promptFor',label:'Review image prompt',value:s.key})
-    }
-    const n=editorEpoch,revision=p.revision
-    const token=new AbortController()
-    job=token
-    flow='Editing scene '+num(index+1)+'…'
-    messages()
-    try{
-      const fields=await suggest(p,s,input,token.signal,cloud)
-      if(!isHere(n)||token.signal.aborted)return
-      if(p.revision!==revision||current().key!==s.key)return say('The scene changed while I was working. Try again on the new version.')
-      if(!Object.keys(parseLocal(input,s)).length)return reviewChange(s.key,revision,fields)
-      if(patch('Director · scene '+(index+1),fields)){
-        say('Updated '+Object.keys(fields).filter(k=>k!=='prompt').join(', ')+' in scene '+(index+1)+'. Other scenes are unchanged.')
-      }else say('That setting is already in place.')
-    }catch(e){if(isHere(n)&&!token.signal.aborted)say(e.message)}
-    finally{if(job===token){job=null;flow='';messages()}}
+    if(approval(input)&&['plan','offline','failed','paused'].includes(p.studio.phase))return createReel()
+    const selected=at,index=shotIndex(p,at,input)
+    if(!p.scenes[index])return say('Choose an existing scene.',{status:true})
+    if(p.scenes[index].locked)return say('This scene is locked.',{action:'unlockKey',value:p.scenes[index].key,label:'Unlock scene',status:true})
+    let custom
+    await task('Working on your request…',async(signal,billing)=>{
+      if(!features().text&&!features().local&&p.studio.phase!=='offline')await discover()
+      signal.throwIfAborted()
+      const result=await respond(p,selected,input,signal,billing)
+      return ()=>{
+        if(selected!==at)return say('Selection changed. Kept the current shot.',{status:true})
+        if(result.phase)return applyPlan(result)
+        if(result.ops?.length){
+          const dest=result.index??at
+          if(!change('Director edit',result.ops,{focus:p.scenes[dest].key}))return
+          custom=result.custom
+        }
+        if(p.studio.phase==='offline'&&(features().text||features().local))p.studio.phase='plan'
+        say(result.reply,{status:!!result.status})
+      }
+    })
+    if(custom?.length&&p?.studio?.phase==='ready'&&$('.desk'))await createReel(custom)
   }
   function batchDialog(){
     pause()
@@ -616,7 +737,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
   async function batch(jobs){
     if(job)return
     close();openPanel('Director')
-    const n=editorEpoch,token=new AbortController(),pending=[]
+    const owner=p,n=editorEpoch,token=new AbortController(),pending=[]
     let revision=p.revision
     job=token
     try{
@@ -624,7 +745,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
         if(p.revision!==revision)break
         flow='Generating image '+(index+1)+' of '+jobs.length+'…'
         messages()
-        const blob=await generateImage(item.prompt,p.ratio,token.signal)
+        const blob=await generateImage(item.prompt,p.ratio,token.signal,v=>meter(owner,v))
         if(!isHere(n)||token.signal.aborted)return
         const ref=await put(blob,p.id)
         if(!isHere(n))return
@@ -648,11 +769,11 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     const text=$('#imagePrompt').value.trim()
     if(!text||job)return
     close()
-    const n=editorEpoch,token=new AbortController(),id=current().key,revision=p.revision,layer=slot
+    const owner=p,n=editorEpoch,token=new AbortController(),id=current().key,revision=p.revision,layer=slot
     job=token;flow='Generating one image…'
     openPanel('Director');messages()
     try{
-      const blob=await generateImage(text,p.ratio,token.signal)
+      const blob=await generateImage(text,p.ratio,token.signal,v=>meter(owner,v))
       if(!isHere(n)||token.signal.aborted)return
       const ref=await put(blob,p.id)
       if(!isHere(n)||token.signal.aborted)return
@@ -705,7 +826,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     const next=el.type==='number'?+value:el.type==='checkbox'?el.checked:value
     patch('Edit '+k,{[k]:next,...(k==='text'?{prompt:''}:{})},{input:true,merge:current().key+k})
   }
-  function cancel(){job?.abort();job=null;flow='';if($('.messages'))messages()}
+  function cancel(){job?.abort();job=null;flow='';if(p.studio?.phase==='planning'){p.studio.phase='paused';storeDraft()}if($('.messages'))messages()}
   function editMemory(){
     const info=p.memory||memoryOf(p,'')
     modal('Project memory','<p>'+esc(info.style)+' · '+esc(info.palette)+' · '+p.scenes.length+' shots</p>'+
@@ -715,9 +836,10 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
       (p.memory?action('clearMemory','Turn off & clear note','outline full'):''))
   }
   const actions={
-    editMemory,
+    details,editMemory,retryPlan:startDirector,buildMotion:()=>createReel(),continueDraft:()=>createReel(),
+    allPrompts:()=>saveAs(p.scenes.map((s,i)=>'Scene '+(i+1)+'\n'+promptFor(p,s)).join('\n\n'),'image-prompts.txt','text/plain'),
     saveMemory:()=>{p.memory=memoryOf(p,$('#directionNote').value);close();storeDraft();messages()},
-    clearMemory:()=>{if(job)job.abort();delete p.memory;close();storeDraft();messages();toast('Memory off for this draft')},
+    clearMemory:()=>{if(job)cancel();delete p.memory;for(const entry of [...p.history,...p.future])for(const step of entry.steps)if(step.meta){delete step.before.memory;delete step.after.memory}close();storeDraft();messages();toast('Memory off for this draft')},
     codeCut:()=>{
       const load=document.createElement('input')
       load.type='file';load.accept='image/jpeg,image/png,image/webp'
@@ -751,9 +873,9 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     downloadCut:async()=>{if(cutout)saveAs(await png(cutout.canvas),'cutout.png','image/png')},
     prompt,batchDialog,promptFor:key=>{const i=p.scenes.findIndex(s=>s.key===key);if(i<0)return toast('Scene no longer exists.');jump(i);slot='asset';if(current().locked)return toast('Unlock this scene first.');prompt()},
     copyPrompt:async()=>{try{await navigator.clipboard.writeText($('#imagePrompt').value);$('#imagePrompt').select();$('.modal-head h2').textContent='Prompt copied'}catch{$('#imagePrompt').select()}},
-    accept,send:()=>send(),hint:v=>send(v),cancel,generateImage:gen,engine:()=>{cloud=!cloud;provider();toast(cloud?'Azure on · Selected shot and enabled preferences':'Local edits only')},
+    send:()=>send(),hint:v=>send(v),cancel,generateImage:gen,
     sync,dropVoice:()=>{change('Remove narration',[{meta:{voiceRef:null,voiceName:null,peaks:null}}]);setupAudio();renderPanel()},
-    export:exportDialog,html,download:()=>{const {history,future,messages,memory,...out}=p;saveAs(JSON.stringify(out,null,2),'storyboard.json','application/json');close()},
+    export:exportDialog,html,download:()=>{const {history,future,messages,memory,studio,usage,...out}=p;saveAs(JSON.stringify(out,null,2),'storyboard.json','application/json');close()},
     sceneJSON:()=>modal('Scene data','<textarea class="mono" readonly rows="13">'+esc(JSON.stringify(current(),null,2))+'</textarea>'),
     runCode:()=>codeView?.run(),
     restartCode:()=>codeView?.replay(),attachCodeImages:()=>$('#codeFiles').click(),

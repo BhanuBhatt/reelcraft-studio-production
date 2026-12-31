@@ -64,6 +64,8 @@ export async function checkFrames(p,signal,progress=()=>{},changed=null){
           const page=scene.pages?.[Math.min(scene.pages.length-1,Math.floor((j+.5)*scene.pages.length/n))]
           const fraction=page&&scene.pages.length>=3?page.start+.84*(page.end-page.start):(j+.8)/n
           const t=s.sec*fraction
+          // Inspect the host layout. Sandboxed code is outside the DOM probe.
+          if(scene.fx.clip)delete scene.fx.clip
           renderer.paint(scene,t,p.brand,p.ratio)
           checks++
           const stage=root.getBoundingClientRect()
@@ -94,5 +96,5 @@ export async function checkFrames(p,signal,progress=()=>{},changed=null){
     }
     progress(p.scenes.length,p.scenes.length)
     return {...p,scenes,direction:{...p.direction,checks,fixed,notes,stats}}
-  }finally{root.remove()}
+  }finally{renderer.destroy();root.remove()}
 }

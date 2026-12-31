@@ -1,5 +1,6 @@
 // Private, single-creator preview. Keys and model endpoints live on the server only.
 // Start with node server/reelcraft-preview.mjs. Never expose this dev host publicly.
+import {createCreativeAPI} from './director-api.mjs'
 import {createServer} from 'node:http'
 import {readFile} from 'node:fs/promises'
 import {pathToFileURL} from 'node:url'
@@ -28,11 +29,12 @@ function allowance(value,fallback){
   return Number.isSafeInteger(n)&&n>=0?n:0
 }
 export function createDirector(env={},request=fetch){
+  const creative=createCreativeAPI(env,request)
   const textKey=env.AZURE_OPENAI_API_KEY, imageKey=env.AZURE_IMAGE_API_KEY||textKey
   const chat=address(env.AZURE_CHAT_URL,textKey)
   const images=env.ENABLE_PRO_IMAGES==='1'&&address(env.AZURE_IMAGE_URL,imageKey)
   let remainingText=allowance(env.TEXT_REQUEST_LIMIT,20),remainingImages=allowance(env.IMAGE_REQUEST_LIMIT,3)
-  const capabilities=()=>({text:!!chat&&remainingText>0,image:!!images&&remainingImages>0,remainingImages:images?remainingImages:0})
+  const capabilities=()=>({text:!!chat&&remainingText>0&&creative.capabilities().text,image:!!images&&remainingImages>0,remainingImages:images?remainingImages:0})
   async function call(url,key,payload,signal,timeout){
     const deadline=AbortSignal.timeout(timeout)
     const response=await request(url,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json','api-key':key},
@@ -43,6 +45,12 @@ export function createDirector(env={},request=fetch){
   async function run(body,signal){
     requireInput(body&&typeof body==='object')
     const {action}=body
+    if(action==='direct'){
+      requireInput(chat,403)
+      requireInput(remainingText>0,429)
+      remainingText--
+      return creative.run(body,signal)
+    }
     if(action==='generate_image'){
       requireInput(images,403)
       const prompt=bounded(body.prompt,2500)
@@ -53,7 +61,7 @@ export function createDirector(env={},request=fetch){
       const result=await call(images,imageKey,{model:env.AZURE_IMAGE_DEPLOYMENT,prompt,size,n:1,output_format:'png'},signal,150000)
       const image=result?.data?.[0]?.b64_json
       requireInput(typeof image==='string'&&image.startsWith('iVBORw0KGgo')&&image.length<32000000,502)
-      return {image}
+      return {image,meter:{kind:'image',images:1,usd:env.IMAGE_USD&&Number(env.IMAGE_USD)>=0?Number(env.IMAGE_USD):null}}
     }
     requireInput(['plan_story','update_scene','direct_shots','revise_plan'].includes(action))
     requireInput(chat,403)

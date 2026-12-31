@@ -1,297 +1,202 @@
-import {propose,contextFor,revise,explainChange,localEdit,isApproval,snapshot,photos,palettes,shotIndex} from './plan-engine.js'
-import {discover,canDirect,directShots,discuss} from './director.js'
-import {recording} from './direction.js'
-import {cameras,lettering,cuts,sounds} from './motion.js'
-import {visual,total} from './project.js'
+import {localArt} from './local-art.js'
+import {compile,recording,reviewIssues,inspect,planShots,assemble,schedule} from './direction.js'
+import {localEdit,revise,explainChange,isApproval,shotIndex,memoryOf} from './plan-engine.js'
+import {features,turn} from './director.js'
+import {total} from './project.js'
+import {checkFrames} from './frame-check.js'
+import {effect} from './motion.js'
 
-const num=i=>String(i).padStart(2,'0')
-const seconds=t=>Number(t.toFixed(2))+'s'
-const stamp=t=>{const n=Math.round(t*10);return num(Math.floor(n/600))+':'+num(Math.floor(n/10)%60)+'.'+n%10}
-const iconNames={undo:'Undo change',redo:'Redo change',back:'Back to Create',send:'Send message',stop:'Stop request'}
-const photoName=s=>Object.keys(photos).find(name=>'assets/'+photos[name]+'.webp'===visual(s))
-const visualName=s=>s.fx.action&&s.fx.action!=='None'?s.fx.action:s.fx.plate==='Photo'?photoName(s)||'Photo':s.direction.look
-function intro(p){
-  const usable=p.scenes.filter(s=>s.text)
-  const first=usable[0],last=usable.at(-1)
-  if(!first)return 'Choose an opening line to begin.'
-  const shots=usable.filter(s=>s.fx.plate==='Photo'||s.overlay).length
-  const quote=s=>'“'+s.text.slice(0,56).trim()+(s.text.length>56?'…':'')+'”'
-  const theme=p.direction.palette==='Original'?(p.direction.style==='Auto style'?'Editorial':p.direction.style):p.direction.palette
-  const language=/\b(?:hai|kya|kaise|kyun|tum|tumhe|ka|ki|aur|se|bhai|ye|bhi|mein|agar|agr|lagega|hain)\b|[\u0900-\u097f]/i.test(usable.slice(0,4).map(s=>s.text).join(' '))
-  const pivot=usable.slice(1,-1).find(s=>s.fx.chart==='Counter'||s.direction.intent==='Turn'||s.direction.intent==='Punchline')
-  const facts=[theme,seconds(total(p)),shots?shots+' library shot'+(shots===1?'':'s'):'Type-led'].join(' · ')
-  const lines=[facts,quote(first)+' — '+visualName(first)+' · '+first.motion]
-  if(pivot)lines.push(quote(pivot)+' — '+visualName(pivot)+' · '+pivot.fx.cut)
-  if(last!==first)lines.push(quote(last)+' — '+last.fx.type+' · '+last.motion)
-  lines.push(language?'Koi change chahiye ya isi plan pe banaun?':'Any changes, or should I build this cut?')
-  return lines.join('\n\n')
-}
-export function planRoom({main,I,esc,toast,options,approve,back}){
-  const life=new AbortController(),{signal}=life
-  const $=q=>main.querySelector(q)
-  const locked=!!(options.voice||options.times||options.length)
-  const d=options.session??={project:null,log:[],before:[],after:[],index:0,remember:true,note:'',draft:'',pane:'board'}
-  let work=null,model='',expanded=-1
-  const button=(id,body,cls='',attrs='')=>'<button type="button" data-plan="'+id+'" class="'+cls+'" '+(iconNames[id]?'aria-label="'+iconNames[id]+'" title="'+iconNames[id]+'" ':'')+attrs+'>'+body+'</button>'
-  const icon=(id,name=id)=>button(id,I(name,17),'rp-icon')
-  const getModel=()=>model==='Azure AI'
-  const line=(text,user=false)=>{d.log.push({text,user});if(d.log.length>30)d.log.shift();chat()}
-  function chat(){
-    const box=$('.rp-thread')
-    if(!box)return
-    box.innerHTML=d.log.map(m=>'<div class="'+(m.user?'rp-mine':'rp-answer')+'">'+(m.user?'':'<b>'+I('sparkle',14)+' Director</b>')+esc(m.text)+'</div>').join('')+
-      (work?'<div class="rp-working" role="status">'+I('repeat',14)+' Working on your plan… '+button('stop','Stop')+'</div>':'')
-    box.scrollTop=box.scrollHeight
-  }
-  function state(){
-    for(const b of main.querySelectorAll('[data-plan],.rp-fields input,.rp-fields textarea,.rp-fields select,.rp-memory input,.rp-theme select')){
-      const k=b.dataset.plan
-      b.disabled=!!work&&!['back','stop','board','chat'].includes(k)||k==='undo'&&!d.before.length||k==='redo'&&!d.after.length
-    }
-    const directButton=$('[data-plan=direct]')
-    if(directButton)directButton.hidden=!!d.before.length
-    const input=$('#planInput')
-    if(input)input.disabled=!!work
-  }
-  const select=(name,choices,current,label)=>'<label>'+label+'<select data-field="'+name+'">'+choices.map(v=>'<option '+(v===current?'selected':'')+' value="'+esc(v)+'">'+esc(v||'Keep current')+'</option>').join('')+'</select></label>'
-  function fields(s,i){
-    return '<div class="rp-fields" data-index="'+i+'">'+
-      (s.text?'<label class="wide">Caption<textarea rows="2" maxlength="8000" data-field="text">'+esc(s.text)+'</textarea></label>':'')+
-      select('motion',cameras,s.motion,'Camera')+select('type',lettering,s.fx.type,'Type')+
-      (i?select('cut',cuts,s.fx.cut,'Transition'):'')+select('cue',sounds,s.fx.cue,'Sound')+
-      select('photo',['',...Object.keys(photos)],'','Replace with photo')+
-      (!locked?'<label>Duration in seconds<input data-field="sec" type="number" min="0.5" max="3600" step=".01" value="'+s.sec+'"></label>':'')+
-      '<label class="wide">Image prompt · for Assets<textarea rows="3" maxlength="800" data-field="prompt">'+esc(s.prompt)+'</textarea></label></div>'
-  }
-  function board(reveal=false){
-    const p=d.project,container=$('.rp-scroll')
-    const previous=container.scrollTop
-    let t=0
-    const chips=p.scenes.map((s,i)=>{
-      const time=stamp(t);t+=s.sec
-      const src=s.overlay||(s.fx.plate==='Photo'?visual(s):'')
-      const chip=src?'<img src="'+esc(src)+'" alt="" loading="lazy">':'<strong>'+esc((s.text||'…').trim().split(/\s+/).slice(0,2).join(' '))+'</strong>'
-      const title=visualName(s)
-      const details=[title,s.motion,s.fx.type,s.fx.cue==='Off'?'':s.fx.cue].filter(Boolean).join(' · ')
-      return '<article class="rp-shot '+(i===d.index?'active':'')+'" id="rpShot'+i+'">'+
-        button('select','<span class="rp-thumb" style="background:'+esc(s.fx.ground)+';color:'+esc(s.fx.ink)+'">'+chip+'</span>'+
-          '<span class="rp-copy"><small><b>'+num(i+1)+' &nbsp; '+esc(s.direction.intent)+'</b><time>'+time+' · '+seconds(s.sec)+'</time></small><strong>'+esc(s.text||'Hold frame')+'</strong><span>'+esc(details)+'</span></span>',
-          'rp-select','data-index="'+i+'" aria-pressed="'+(i===d.index)+'"')+
-        button('fields',I(expanded===i?'close':'edit',15),'rp-icon rp-edit','data-index="'+i+'" aria-label="Edit shot '+(i+1)+'" aria-expanded="'+(expanded===i)+'"')+
-        (expanded===i?fields(s,i):'')+'</article>'
-    })
-    const style=p.direction.style==='Auto style'?'Adaptive':p.direction.style
-    const palette=p.direction.palette
-    container.innerHTML='<div class="rp-inner"><div class="rp-summary"><div><h1>Shot plan</h1><span>'+p.scenes.length+' shots · '+seconds(total(p))+' · '+esc(p.ratio)+' · '+esc(p.direction.timing)+'</span></div>'+
-      '<div class="rp-theme"><i style="background:'+esc(palettes[palette]?.[0]||p.scenes[0].fx.ground)+'"></i>'+
-      '<select aria-label="Color theme" id="planPalette">'+['Original',...Object.keys(palettes)].map(k=>'<option value="'+k+'" '+(k===palette?'selected':'')+' '+(k==='Original'&&palette!=='Original'?'disabled':'')+'>'+(k==='Original'?esc(style):k)+'</option>').join('')+'</select></div></div>'+
-      chips.join('')+'</div>'
-    container.scrollTop=previous
-    if(reveal)$('#rpShot'+d.index)?.scrollIntoView({block:'nearest'})
-    $('.rp-target').textContent='Shot '+num(d.index+1)
-    $('.rp-pane').dataset.pane=d.pane
-    $('.rp-engine').textContent=p.direction.engine
-    state()
-  }
-  function history(next,index=d.index){
-    d.before.push({p:d.project,index:d.index})
-    if(d.before.length>32)d.before.shift()
-    d.after.length=0
-    d.project=next;d.index=index
-  }
-  function travel(redo){
-    const from=redo?d.after:d.before,to=redo?d.before:d.after
-    if(!from.length)return
-    to.push({p:d.project,index:d.index})
-    const item=from.pop()
-    d.project=item.p;d.index=item.index;expanded=-1
-    board(true);line(redo?'Restored the edit.':'Undid the last edit.')
-  }
-  function change(op,reply='',manual=false){
-    const next=revise(d.project,op,locked)
-    if(JSON.stringify(next.scenes)===JSON.stringify(d.project.scenes)&&next.direction.palette===d.project.direction.palette){
-      if(!manual)line('Those settings are already in place.')
-      return
-    }
-    history(next,op.index)
-    if(!manual)expanded=-1
-    if(!manual)board(true)
-    else{
-      const s=next.scenes[d.index]
-      $('#rpShot'+d.index+' .rp-copy>span').textContent=[visualName(s),s.motion,s.fx.type,s.fx.cue==='Off'?'':s.fx.cue].filter(Boolean).join(' · ')
-      if('text' in op.fields||'photo' in op.fields||'sec' in op.fields){
-        const controls=$('.rp-fields')
-        const el=$('#rpShot'+d.index)
-        el.querySelector('.rp-copy>strong').textContent=s.text||'Hold frame'
-        if(controls)controls.querySelector('[data-field=prompt]').value=s.prompt||''
-        if(op.fields.photo){
-          const img=document.createElement('img')
-          img.src=visual(s);img.alt=''
-          el.querySelector('.rp-thumb').replaceChildren(img)
-        }else if(el.querySelector('.rp-thumb strong'))el.querySelector('.rp-thumb strong').textContent=s.text.split(/\s+/).slice(0,2).join(' ')
-        if('sec' in op.fields){
-          let elapsed=0
-          next.scenes.forEach((shot,i)=>{
-            $('#rpShot'+i+' time').textContent=stamp(elapsed)+' · '+seconds(shot.sec)
-            elapsed+=shot.sec
-          })
-          $('.rp-summary span').textContent=next.scenes.length+' shots · '+seconds(elapsed)+' · '+next.ratio+' · '+next.direction.timing
-        }
-      }
-      state()
-    }
-    if(!manual)line([reply,explainChange(op)].filter(Boolean).join('\n'))
-  }
-  async function request(fn){
-    const task=work=new AbortController()
-    state();chat()
-    try{await fn(task.signal)}
-    catch(e){if(!signal.aborted&&!task.signal.aborted)line(e.message||'The request failed. Your plan is unchanged.')}
-    finally{if(!signal.aborted&&work===task){work=null;state();chat()}}
-  }
-  function offerModel(){
-    const tools=$('.rp-model')
-    if(!tools||!model)return
-    const ai=canDirect(options.lines)&&!d.before.length&&d.project.direction.engine==='Local rules'
-    tools.innerHTML=(ai?button('direct',I('layers',14)+'Plan shots with '+model,'rp-ai'):'')+
-      '<label><input type="checkbox" id="planAIEnabled"> Use '+model+' for other requests</label>'+
-      (getModel()?'<small>Shot planning sends the script. Chat sends your request, one shot and enabled preferences to Azure.</small>':'')
-  }
-  function send(){
-    const msg=$('#planInput').value.trim()
-    if(!msg||work)return
-    $('#planInput').value='';d.draft=''
-    if(isApproval(msg))return finish()
-    line(msg,true)
-    if(/^(undo|undo karo|wapas|pichla)$/i.test(msg))return d.before.length?travel(false):line('There are no earlier edits.')
-    if(/^redo$/i.test(msg))return d.after.length?travel(true):line('There is no edit to restore.')
-    if(/^(what is the plan|plan|summary|plan bata|plan bta)[? ]*$/i.test(msg))return line(intro(d.project))
-    const p=d.project
+const spoken=p=>p.scenes.map((s,i)=>s.text.trim()?i:-1).filter(i=>i>=0)
+const ai=()=>features().text||features().local
+const invalid=t=>/^(?:[bcdfghjklmnpqrstvwxyz]{7,}|(.)\1{5,}|[^\p{L}\p{N}]+)$/iu.test(t.trim())
+const srcName=s=>s.overlay?'cutout':s.fx?.plate==='Photo'?s.asset?'uploaded photo':s.art:'typography'
+const hindi=t=>/[\u0900-\u097f]|\b(?:ye|hai|kya|ki|ka|mere|se|bhai|aur|mein|bhi|tum|agar|agr|hain|kaise)\b/i.test(t)
+const short=(t,n=240)=>String(t||'').slice(0,n)
+export async function createDraft(input){
+  if(invalid(input.topic||input.lines.join(' ')))throw Error('Add a topic or a line of narration to start.')
+  if(input.voice){
     try{
-      const op=localEdit(p,d.index,msg)
-      if(op)return change(op)
-      const index=shotIndex(p,d.index,msg),s=p.scenes[index]
-      if(!s)throw Error('Choose an existing shot.')
-      if(/^(?:what (?:theme|style)|theme kya|kons[ai] theme|style kya|which theme)/i.test(msg))return line('Current look · '+(p.direction.palette==='Original'?p.direction.style:p.direction.palette)+'\nAvailable themes · '+Object.keys(palettes).join(', '))
-      if($('#planAIEnabled')?.checked){
-        return request(async token=>{
-          const result=await discuss(contextFor(p,s,d),msg,token,getModel())
-          token.throwIfAborted()
-          if(Object.keys(result.changes).length)change({index,fields:result.changes},result.reply)
-          else line(result.reply)
-        })
-      }
-      if(/\b(why|kyu|kyun|explain|reason)\b/i.test(msg))return line('Shot '+(index+1)+' · '+s.direction.reason+' Current direction uses '+s.motion.toLowerCase()+' and '+s.fx.type.toLowerCase()+'.')
-      line('No changes yet. Try “hook punchy bana”, “all scenes slow” or “scene 2 text yellow”. '+(model?'Enable '+model+' for free-form feedback.':'Free-form discussion needs a connected model.'))
-    }catch(e){line(e.message)}
-  }
-  function finish(){
-    if(work)return
-    if($('#planInput').value.trim())return toast('Send or clear the pending message first.')
-    approve(snapshot(d.project,d))
-  }
-  function direct(){
-    if(d.before.length)return line('Undo your manual edits first to let the model plan the full script.')
-    if(!model||!canDirect(options.lines))return
-    return request(async token=>{
-      const shots=await directShots(options.lines,options.style,options.ratio,token,getModel())
-      token.throwIfAborted()
-      history(propose(options,shots,model))
-      expanded=-1;board();line(intro(d.project))
-    })
-  }
-function layout(){
-    main.innerHTML='<div class="rp"><header class="rp-bar"><div>'+icon('back','left')+'<h2>Director <em>plan</em></h2></div><span>'+esc(options.name)+'</span><div>'+icon('undo')+icon('redo')+
-      button('approve',I('check',16)+'Approve & create','primary')+'</div></header>'+
-      '<div class="rp-pane" data-pane="'+d.pane+'"><nav>'+button('board',I('layers',15)+'Shot plan')+button('chat',I('chat',16)+'Director chat')+'</nav>'+
-      '<section class="rp-scroll" aria-label="Storyboard"></section>'+
-      '<aside class="rp-side"><div class="rp-heading"><h2>'+I('sparkle',17)+' Director</h2><span class="rp-engine"></span></div>'+
-      '<div class="rp-thread" role="log" aria-live="polite"></div>'+
-      '<div class="rp-bottom"><div class="rp-suggestions">'+['Hook punchy bana','Dark red theme','SFX off'].map(v=>button('suggest',v)).join('')+'</div>'+
-      '<div class="rp-input"><textarea id="planInput" maxlength="600" rows="2" aria-label="Message the director" placeholder="Describe a change, or say yes…">'+esc(d.draft)+'</textarea><div>'+
-      button('focus',I('layers',13)+'<span class="rp-target"></span>')+icon('send')+'</div></div>'+
-      '<details class="rp-memory"><summary>'+I('history',15)+' Project memory <span></span>'+I('down',13)+'</summary>'+
-      '<label><input type="checkbox" id="planRemember" '+(d.remember?'checked':'')+'> Remember direction in this project</label>'+
-      '<input id="planNote" type="text" maxlength="240" aria-label="Creative preferences" placeholder="e.g. Hinglish, realistic photos, dry humour" value="'+esc(d.note)+'">'+
-      '<small>Saved with the local editor draft. Turning this off clears the note and stops sharing preferences. Your scenes stay intact.</small></details>'+
-      '<div class="rp-model"></div></div></aside></div></div>'
-    memory();board();chat()
-    main.addEventListener('click',click,{signal})
-    main.addEventListener('change',inputChange,{signal})
-    $('#planInput').addEventListener('input',e=>d.draft=e.target.value,{signal})
-    $('#planNote').addEventListener('input',e=>d.note=e.target.value,{signal})
-    $('#planInput').addEventListener('keydown',e=>{
-      if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}
-    },{signal})
-    discover().then(c=>{
-      if(signal.aborted)return
-      model=c.local?'On-device AI':c.text?'Azure AI':''
-      offerModel();state()
-    })
-  }
-  function memory(){
-    $('.rp-memory summary span').textContent=d.remember?'On':'Off'
-    $('#planNote').hidden=!d.remember
-    if(!d.remember){d.note='';$('#planNote').value=''}
-  }
-  function inputChange(e){
-    if(work)return
-    const el=e.target,k=el.dataset.field
-    try{
-      if(el.id==='planRemember'){d.remember=el.checked;memory()}
-      if(el.id==='planPalette')change({index:d.index,overall:el.value,fields:{}})
-      if(k&&!(k==='photo'&&!el.value))change({index:Number(el.closest('.rp-fields').dataset.index),fields:{[k]:k==='sec'?Number(el.value):el.value}},'',true)
-    }catch(err){toast(err.message);board()}
-  }
-  function click(e){
-    const b=e.target.closest('[data-plan]')
-    if(!b||b.disabled)return
-    const k=b.dataset.plan
-    if(k==='back')return back()
-    if(k==='stop'){work?.abort();work=null;state();return line('Stopped. The draft is unchanged.')}
-    if(['board','chat','focus'].includes(k)){
-      d.pane=k==='chat'?'chat':'board';$('.rp-pane').dataset.pane=d.pane
-      if(k==='focus')$('#rpShot'+d.index)?.scrollIntoView({block:'center',behavior:'smooth'})
-      if(k==='chat')chat()
-      return
+      const track=await recording(input.voice.file,new AbortController().signal)
+      input.length=track.length;input.pauses=track.pauses
+    }catch{
+      if(!input.voice.duration)throw Error('Couldn’t open the recording. Choose a playable audio file.')
+      input.length=input.voice.duration
     }
-    if(work)return
-    if(k==='select'||k==='fields'){
-      d.index=Number(b.dataset.index)
-      expanded=k==='fields'&&expanded!==d.index?d.index:-1
-      return board(k==='fields')
-    }
-    if(k==='suggest'){
-      if($('#planInput').value.trim())return toast('Send or clear the pending message first.')
-      $('#planInput').value=b.textContent;return send()
-    }
-    if(k==='undo'||k==='redo')return travel(k==='redo')
-    if(k==='direct')return direct()
-    if(k==='approve')return finish()
-    if(k==='send')return send()
   }
-  async function prepare(){
-    if(options.voice&&!options.decoded){
-      main.innerHTML='<div class="dr-wait"><section>Reading voiceover pauses…<a href="#create">Cancel</a></section></div>'
-      try{
-        const track=await recording(options.voice.file,signal)
-        signal.throwIfAborted()
-        Object.assign(options,{length:track.length,pauses:track.pauses,decoded:true})
-      }catch{
-        if(signal.aborted)return
-        if(!options.voice.duration)throw Error('Unable to read this audio file. Choose a playable recording.')
-        options.length=options.voice.duration;options.decoded=true
-      }
+  const p=compile(input.lines,input)
+  p.studio={phase:'new',topic:input.topic||'',length:input.length,theme:input.theme,locked:!!(input.length||input.times),locale:hindi(input.lines.join(' '))?'hi':'en'}
+  p.memory=memoryOf(p,'')
+  p.messages=[{user:true,text:short(input.topic||input.lines.join('\n'),450)+(input.lines.join(' ').length>450?'…':'')}]
+  // The first frame is a live draft. Reuse visual depth for photos, avoid distracting type-only loops.
+  p.scenes.forEach((s,i)=>{
+    const clip=localArt(s)
+    if(clip){
+      s.fx={...s.fx,clip,plate:'Ink',layout:'Caption',ground:'#171b22',ink:'#fff9ea',rule:false}
+      s.direction.look='Motion'
     }
-    if(!d.project){
-      d.project=propose(options)
-      d.index=Math.max(0,d.project.scenes.findIndex(s=>!!s.text))
-      d.log.push({text:intro(d.project)})
+    if(s.direction.look==='Headline'&&s.fx.rule&&!s.fx.autoAction&&s.text&&i%2===0){
+      s.fx.detail='index';s.fx.rule=false
     }
-    layout()
-  }
-  prepare().catch(e=>{
-    if(!signal.aborted)main.innerHTML='<div class="dr-wait"><section><h2>Review your input</h2><p>'+esc(e.message)+'</p><a class="outline" href="#create">Back to Create</a></section></div>'
   })
-  return ()=>{life.abort();work?.abort()}
+  return p
+}
+export function meter(p,item){
+  if(!item)return
+  const row=p.usage??={requests:0,images:0,input:0,output:0,usd:0,unknown:0,byKind:{}}
+  row.requests++;row.images+=item.images||0;row.input+=item.tokensIn||0;row.output+=item.tokensOut||0
+  if(Number.isFinite(item.usd))row.usd+=item.usd
+  else row.unknown++
+  row.byKind[item.kind]=(row.byKind[item.kind]||0)+1
+}
+function item(p,i,code=false){
+  const s=p.scenes[i],f=effect(s)
+  return {id:i+1,text:short(s.text,1400),sec:s.sec,role:s.direction?.intent||'',motion:s.motion,cut:f.cut,type:f.type,cue:f.cue,
+    layout:f.layout,look:s.direction?.look||'',object:f.object,color:s.color||p.brand.color,asset:srcName(s),
+    concept:short(s.concept,300),prompt:short(s.prompt,code?180:120),
+    band:f.layout==='Caption'?'15–58%':f.layout==='Cover'?'65–83%':'45–80%'}
+}
+function request(p,mode,indices,instruction,signal,charge){
+  return turn({mode,ratio:p.ratio,style:p.direction?.style||'Auto style',duration:total(p),
+    shots:indices.map(i=>item(p,i,mode==='animate')),instruction,
+    memory:p.memory?short([p.memory.style,p.memory.palette,p.memory.note].filter(Boolean).join(' · '),400):'',
+    recent:mode==='chat'||mode==='clarify'?p.messages.slice(1,-1).filter(m=>!m.status).slice(-4).map(m=>(m.user?'Creator ':'Director ')+short(m.text,330)):[]},signal,charge)
+}
+function applyArt(s,o,i){
+  const fx={...s.fx}
+  for(const key of ['cut','type','cue','object'])if(o[key])fx[key]=o[key]
+  if(!i)fx.cut='Cut'
+  if(o.cue)fx.cueAt=o.cue==='Impact'?7:0
+  if(o.concept){
+    if(fx.layout==='Cover')fx.layout='Editorial'
+    fx.rule=false;delete fx.detail
+  }
+  if(o.look==='Headline'&&!s.asset&&!s.overlay&&(!fx.action||fx.action==='None')){
+    fx.plate='Ink';fx.layout=o.concept?'Editorial':'Cover';fx.chart='None';fx.ground='#191d20';fx.ink='#fffaf0'
+  }
+  return {...s,fx,...(o.motion?{motion:o.motion}:{}),...(o.prompt?{prompt:o.prompt}:{}),
+    ...(o.concept?{concept:o.concept}:{}),...(o.color?{color:o.color}:{}),...(o.captions!=null?{captions:o.captions}:{}),
+    direction:{...s.direction,...(o.reason?{reason:o.reason}:{}),...(o.look==='Headline'&&fx.plate==='Ink'?{look:'Headline'}:{})}}
+}
+function makePlan(p,answer,idea){
+  const byId=new Map(answer.shots.map(o=>[o.id,o]))
+  const lines=idea?answer.shots.map(o=>o.text):p.scenes.map(s=>s.text)
+  const options={name:p.name,brand:p.brand,style:p.direction.style,ratio:p.ratio,length:p.studio.length,theme:p.studio.theme,engine:features().text?'AI':'On-device AI'}
+  const beats=inspect(lines)
+  const shots=planShots(beats,options.style,lines.map((_,i)=>byId.get(i+1)),options.theme)
+  const timing=idea?schedule(lines,options):{...p.direction,times:p.scenes.map(s=>s.sec)}
+  const plan=assemble(beats,shots,timing,options)
+  plan.scenes=plan.scenes.map((s,i)=>{
+    if(!idea)s.key=p.scenes[i].key
+    const o=byId.get(i+1)
+    return o?applyArt(s,o,i):s
+  })
+  const themed=answer.palette?revise(plan,{index:0,fields:{},overall:answer.palette},true):plan
+  return {scenes:themed.scenes,direction:themed.direction,sfx:themed.scenes.some(s=>s.fx.cue!=='Off')}
+}
+export async function initialPlan(p,signal,charge){
+  if(!ai())return {phase:'offline'}
+  const idea=!!p.studio.topic,indices=spoken(p)
+  if(!idea&&indices.some(i=>p.scenes[i].text.length>1400)||idea&&p.studio.topic.length>8000)throw Error('The draft is ready. Shorten the very long line to use AI planning.')
+  const results=[]
+  if(idea)results.push(await request(p,'idea',[],p.studio.topic,signal,charge))
+  else for(let i=0;i<indices.length;i+=16){
+    const batch=indices.slice(i,i+16)
+    const result=await request(p,'plan',batch,'Plan the supplied script. Part '+(i/16+1)+' of '+Math.ceil(indices.length/16)+'. Use the supplied IDs. '+short(results[0]?.reply),signal,charge)
+    results.push(result)
+    if(!result.shots.length)return {phase:'questions',reply:result.reply}
+  }
+  if(!results[0]?.shots.length)return {phase:'questions',reply:results[0]?.reply||'What should this reel explain?'}
+  const combined={...results[0],shots:results.flatMap(r=>r.shots)}
+  return {phase:'plan',reply:combined.reply,plan:makePlan(p,combined,idea)}
+}
+function operations(p,next){
+  const ops=[]
+  next.scenes.forEach((s,i)=>{
+    if(s===p.scenes[i]||p.scenes[i].locked)return
+    if(JSON.stringify(s)!==JSON.stringify(p.scenes[i]))ops.push({key:p.scenes[i].key,set:s})
+  })
+  if(ops.length){
+    const sound=next.scenes.some((s,i)=>((p.scenes[i].locked?p.scenes[i]:s).fx?.cue||'Off')!=='Off')
+    const meta={}
+    if(sound!==p.sfx&&next.scenes.some((s,i)=>!p.scenes[i].locked&&s.fx?.cue!==p.scenes[i].fx?.cue))meta.sfx=sound
+    if(p.direction&&next.direction?.palette!==p.direction.palette){
+      meta.direction=next.direction
+      if(p.memory)meta.memory={...p.memory,palette:next.direction.palette}
+    }
+    if(Object.keys(meta).length)ops.push({meta})
+  }
+  return ops
+}
+const exact=/^(?:(?:scene|shot|सीन)\s*#?\d+\s+|(?:hook|intro|outro|last|all scenes|all|this scene)\s+)?(?:(?:text|title|caption|accent|color|colour|theme|camera|sfx|captions|sound|subtitles)\s+)?(?:#[a-f\d]{6}|red|yellow|blue|white|green|orange|pink|purple|peela|laal|dark red|golden|emerald|paper|graphite|zoom in|zoom out|push in|pull back|pan left|pan right|still|parallax|crash zoom|dolly|rack focus|off|on|impact|whoosh|click|uppercase|all caps|[0-9.]+s|["“].{1,500}["”])(?: theme)?(?: (?:kar|kr|karo|rakh|do|de|dalo)){0,3}[.!]?$/i
+export async function respond(p,selected,input,signal,charge){
+  const phase=p.studio?.phase
+  if(phase==='questions'&&ai()){
+    const result=await request(p,p.studio.topic?'clarify':'plan',p.studio.topic?[]:spoken(p).slice(0,20),short((p.studio.topic||p.scenes.map(s=>s.text).join(' ')),6000)+'\n'+input,signal,charge)
+    return {reply:result.reply,...(result.shots.length?{phase:'plan',plan:makePlan(p,result,!!p.studio.topic)}:{})}
+  }
+  const i=shotIndex(p,selected,input)
+  if(!p.scenes[i])throw Error('Choose a scene between 1 and '+p.scenes.length+'.')
+  const locked=p.studio?.locked||!!p.voiceRef
+  if(exact.test(input)||!ai()&&/^(?:scene\s*\d+\s+)?(?:slow reveal|punch in|paper tear|bakre ki mala hata do|zoom in aur text yellow kar do|sfx off)$/i.test(input)){
+    const op=localEdit(p,selected,input)
+    if(op){
+      if(!op.all&&!op.overall&&p.scenes[op.index]?.locked)throw Error('Unlock this scene first.')
+      return {index:op.index,ops:operations(p,revise(p,op,locked)),reply:explainChange(op),status:true}
+    }
+  }
+  if(!ai())throw Error('AI is offline. You can still adjust the selected shot in Scenes or Assets.')
+  const broad=/\b(?:all scenes|entire|whole|overall|storyboard|full script|puri|poori|saare|sare|sabhi|sab scenes|whole reel|entire reel)\b/i.test(input)
+  const targets=broad?spoken(p).slice(0,20):[i]
+  const answer=await request(p,'chat',targets,input,signal,charge)
+  let next=p
+  if(answer.palette)next=revise(p,{index:i,fields:{},overall:answer.palette},true)
+  const custom=[]
+  if(answer.all||answer.shots.length){
+    const changes=new Map(answer.shots.map(o=>[o.id-1,o]))
+    next={...next,scenes:next.scenes.map((s,k)=>{
+      if(s.locked||(!changes.has(k)&&!answer.all)||!s.text)return s
+      const fields={...answer.all,...changes.get(k)}
+      let shot=applyArt(s,fields,k)
+      if(fields.text&&s.text!==fields.text){
+        shot=revise({...next,scenes:[shot]},{index:0,fields:{text:fields.text}},true).scenes[0]
+        if(fields.prompt)shot.prompt=fields.prompt
+      }
+      if(fields.concept)custom.push(k)
+      return shot
+    })}
+  }
+  return {index:i,reply:answer.reply,ops:operations(p,next),custom}
+}
+export const approval=isApproval
+export async function buildMotion(p,indices,signal,charge,progress){
+  let next={...p,scenes:p.scenes.slice()},failed=false
+  const selected=indices.filter(i=>{
+    const s=p.scenes[i]
+    return s?.concept&&s.fx?.renderedConcept!==s.concept&&!s.locked&&s.sec>.6&&!s.overlay&&(!s.fx.action||s.fx.action==='None')&&(!s.fx.chart||s.fx.chart==='None')
+  }).slice(0,3)
+  if(selected.length&&ai()){
+    progress('Animating '+selected.length+' hero shot'+(selected.length===1?'':'s')+'…')
+    try{
+      const result=await request(p,'animate',selected,'Build the approved visual concepts using precise, independently timed motion.',signal,charge)
+      for(const {id,...clip} of result.clips){
+        const s=next.scenes[id-1]
+        next.scenes[id-1]={...s,fx:{...s.fx,clip,renderedConcept:s.concept}}
+      }
+    }catch(e){signal.throwIfAborted();failed=true}
+  }else if(selected.length)failed=true
+  progress('Checking timing and layout…')
+  const partial=indices.length<p.scenes.length
+  const changed=partial?new Set(indices):null
+  const checked=await checkFrames(next,signal,()=>{},changed)
+  signal.throwIfAborted()
+  checked.scenes=checked.scenes.map((s,k)=>p.scenes[k].locked||!indices.includes(k)?p.scenes[k]:s)
+  const ops=operations(p,checked)
+  ops.push({meta:{direction:checked.direction,studio:{...p.studio,phase:'ready'}}})
+  return {ops,failed}
+}
+export function summary(p){
+  const spokenScenes=p.scenes.filter(s=>s.text)
+  const visuals=spokenScenes.filter(s=>s.overlay||s.fx?.plate==='Photo'||s.fx?.clip||s.fx?.action&&s.fx.action!=='None'||s.fx?.chart&&s.fx.chart!=='None')
+  return {duration:total(p).toFixed(1)+'s',shots:spokenScenes.length,visuals:visuals.length,animated:spokenScenes.filter(s=>s.fx?.clip||s.overlay&&s.fx?.object!=='Still'||s.fx?.action&&s.fx.action!=='None').length,
+    warnings:reviewIssues(p).filter(w=>!w.message.startsWith('Type only')).length}
 }

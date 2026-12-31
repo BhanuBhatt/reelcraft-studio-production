@@ -21,9 +21,10 @@ async function post(payload,signal){
   if(!r.ok)throw Error('The generation service could not finish. Your scene is unchanged.')
   return r.json()
 }
-export async function generateImage(prompt,ratio,signal){
+export async function generateImage(prompt,ratio,signal,meter=()=>{}){
   if(!capability.image)throw Error('Image generation is not connected. Copy the prompt or upload a picture.')
   const response=await post({action:'generate_image',prompt,ratio},signal)
+  meter(response.meter)
   if(!response.image?.startsWith('iVBORw0KGgo'))throw Error('The service did not return a PNG.')
   const bytes=Uint8Array.from(atob(response.image),c=>c.charCodeAt(0))
   const blob=new Blob([bytes],{type:'image/png'})
@@ -104,4 +105,28 @@ export async function discuss(context,instruction,signal,cloud=false){
   }
   if(cloud&&capability.text)return cleanResponse(await post(input,signal))
   throw Error('That model is unavailable. You can continue with local edits.')
+}
+import {cleanTurn,cleanResult,codeRules,directorRules} from './creative.js'
+// The server is preferred. A preinstalled model can work without cloud inference.
+export async function turn(payload,signal,record){
+  const input=cleanTurn(payload)
+  if(capability.text){
+    let result
+    try{result=await post({action:'direct',input},signal)}
+    catch(e){record({kind:input.mode,usd:null,unconfirmed:true});throw e}
+    record(result.meter||{kind:input.mode,usd:null})
+    signal.throwIfAborted()
+    if(result.error)throw Error('The model sent an incomplete response. Your draft is intact.')
+    return cleanResult(result.answer,input)
+  }
+  if(capability.local){
+    const session=await LanguageModel.create({signal})
+    try{
+      const rules=input.mode==='animate'?codeRules:directorRules
+      const raw=await session.prompt(rules+'\n'+JSON.stringify(input),{signal})
+      signal.throwIfAborted()
+      return cleanResult(JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0]||'{}'),input)
+    }finally{session.destroy()}
+  }
+  throw Error('AI is offline. Your draft is available for manual editing.')
 }

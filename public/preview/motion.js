@@ -1,3 +1,4 @@
+import {mountClip,accents} from './motion-code.js'
 import {actionCSS,mountAction,balancePose,seatPlan,seatCount,layerRefs} from './stage-actions.js'
 export {layerRefs} from './stage-actions.js'
 // Inline the same styles and sampler in the HTML player, including procedural textures.
@@ -114,7 +115,7 @@ export function captionPages(text,sec){
   })
 }
 export function runtimeCode(){
-  return [seatCount,seatPlan,balancePose,mountAction,locate,sceneWindow,cueOffset,cueCrossed,routePath,camera,transition,makeRenderer].map(fn=>fn.toString()).join('\n')
+  return [mountClip,accents,seatCount,seatPlan,balancePose,mountAction,locate,sceneWindow,cueOffset,cueCrossed,routePath,camera,transition,makeRenderer].map(fn=>fn.toString()).join('\n')
 }
 
 
@@ -224,14 +225,15 @@ export function makeRenderer(root){
     const frame=node(root,cls),canvas=node(frame,'scene')
     const world=node(canvas,'world'),bg=node(world,'photo','img')
     const halo=node(world,'halo'),wash=node(canvas,'wash')
-    const action=node(canvas,'action')
+    const action=node(canvas,'action'),accent=node(canvas,'accent')
+    for(let i=0;i<3;i++)node(accent,'accent-part','i')
     const meta=node(canvas,'meta'),star=node(meta,'burst','span'),label=node(meta,'label','span')
     const lines=node(canvas,'streaks')
     for(let i=0;i<8;i++)node(lines,'streak','i')
     const type=node(canvas,'type'),shade=node(canvas,'shadow'),prop=node(canvas,'object','img')
     const graphic=node(canvas,'graphic'),note=node(canvas,'note'),sig=node(canvas,'brand')
     const grain=node(canvas,'grain')
-    return {frame,canvas,action,world,bg,halo,wash,meta,label,star,lines,type,shade,prop,graphic,note,sig,grain}
+    return {frame,canvas,action,accent,world,bg,halo,wash,meta,label,star,lines,type,shade,prop,graphic,note,sig,grain}
   }
   root.replaceChildren();root.classList.add('rc-stage')
   const last=stack('previous'),paper=node(root,'paper-edge'),now=stack('current')
@@ -398,6 +400,9 @@ export function makeRenderer(root){
     const box=a.canvas
     if(a.scene!==s){
       a.scene=s;a.page=-1
+      a.accent.hidden=true
+      a.custom?.dispose()
+      a.custom=mountClip(box,s)
       if(f.action&&f.action!=='None')box.dataset.action=f.action
       else delete box.dataset.action
       a.staged=!!box.dataset.action&&f.action!=='Petals'
@@ -462,6 +467,8 @@ export function makeRenderer(root){
     a.grain.style.transform='translate('+(Math.floor(t*13)%4-2)+'%,'+(Math.floor(t*17)%4-2)+'%)'
     typography(a,s,f,brand,ratio,t,p)
     a.actionFrame?.(p)
+    a.custom?.seek(t)
+    accents(a,s,p)
     a.update?.(clamp(t/Math.min(s.sec*.78,1.84*100/f.speed)))
   }
   function invalidate(){last.scene=now.scene=null}
@@ -482,5 +489,6 @@ export function makeRenderer(root){
     }
     draw(now,s,t,brand,ratio)
   }
-  return {paint,invalidate}
+  function destroy(){last.custom?.dispose();now.custom?.dispose()}
+  return {paint,invalidate,destroy}
 }

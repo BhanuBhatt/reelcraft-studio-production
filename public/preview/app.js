@@ -1,10 +1,8 @@
-import {planRoom} from './director-plan.js'
-import {cutRoom} from './cut-room.js'
+import {createDraft} from './director-plan.js'
 import {splitScript,demoScript} from './direction.js'
 import { icon as I } from './icons.js'
 import { library, styles, topics, plans, faq } from './library.js'
-import { discover,storyboard } from './director.js'
-import { cut,fromSRT } from './project.js'
+import { fromSRT } from './project.js'
 import { clearProject,source,restore } from './media.js'
 import { poster } from './render.js'
 import { openLab } from './motion-lab.js'
@@ -43,7 +41,6 @@ function modal(title,html,cls=''){
   dlg.scrollTop=0
 }
 function close(){if(dlg.open)dlg.close()}
-dlg.addEventListener('close',()=>{if(!dlg.open)planning?.abort()})
 dlg.addEventListener('click',e=>{if(e.target===dlg){const r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close()}})
 function shell(){
   $('#header').innerHTML=`<div class="navwrap">${logo}<nav>${links()}</nav><div class="actions"><a class="upgrade" href="#pricing">${I('crown',17)} Upgrade</a>
@@ -63,7 +60,7 @@ function composer(){
   $('#composer').innerHTML=`<div class="modebar"><div class="modes">${modes.map(([icon,name])=>action('mode',I(icon,17)+name,mode===name?'selected':'',name)).join('')}</div>
     ${action('mode',I('code',17)+'<span>Code mode</span>','code-switch '+(mode==='Code'?'chosen':''),'Code','Code mode')}</div>
     <div class="inputarea">${mode==='Voiceover'?voice?
-    `<div class="audio-row">${I('sound',22)}<b>${esc(voice.name)}</b><audio src="${voice.url}" controls></audio>${ic('removeVoice','close','Remove voiceover')}</div>`:
+    `<div class="audio-row">${I('sound',22)}<b>${esc(voice.name)}</b><audio src="${voice.url}" controls></audio>${ic('removeVoice','close','Remove voiceover')}</div><textarea id="voiceScript" placeholder="Paste your transcript or SRT for timing…" aria-label="Transcript or subtitles" maxlength="60000">${esc(draft.Script)}</textarea>`:
     action('voice',I('upload')+' Drop a voiceover here or <strong>choose audio</strong>','dropzone'):
     `<textarea id="prompt" ${mode==='Code'?'':'maxlength="60000"'} aria-label="${mode}" placeholder="${{Idea:"Describe your reel idea or paste a topic...",Script:'Paste your script here, in any language...',Code:'Paste your HTML and GSAP animation code...'}[mode]}" class="${mode==='Code'?'mono':''}">${esc(draft[mode])}</textarea>`}</div>
     <div class="tools"><div class="options">
@@ -71,9 +68,9 @@ function composer(){
     ${mode==='Code'?'':action('style',`<span class="style-swatch" ${style?'style="background-image:url('+library[style===4?4:style-1].src+')"':''}></span><span>${styles[style]}</span>${I('down',14)}`,'choice stylechoice')}
     ${action('choose',I(({'9:16':'phone','1:1':'square','16:9':'wide'})[ratio],16)+ratio+I('down',14),'choice','ratio')}
     ${mode==='Code'?'':action('choose',I('clock',16)+duration+I('down',14),'choice','duration')}</div>
-    ${action('generate',I(mode==='Code'?'code':'sparkle',19)+`<span>${mode==='Code'?'Open editor':'Plan reel'}</span>`,'primary generate')}</div>`
-  $('#examples').innerHTML=mode==='Voiceover'?'MP3, M4A or WAV · Audio stays on your device':mode==='Code'?'HTML + GSAP · Only run code you trust':action('example',I('shuffle',16)+'Try an example','textbtn')+'<a class="ml-mobile-link" href="#motion">'+I('layers',16)+' Motion Lab</a><a href="#director" class="dr-demo">'+I('play',13,true)+'Director demo</a>'
-  if(mode!=='Code')$('#examples').insertAdjacentHTML('beforeend',action('quickCut',I('right',14)+'Quick generate','textbtn rp-quick'))
+    ${action('generate',I(mode==='Code'?'code':'sparkle',19)+`<span>${mode==='Code'?'Open editor':'Start creating'}</span>`,'primary generate')}</div>`
+  $('#examples').innerHTML=mode==='Voiceover'?'MP3, M4A or WAV · Audio stays on your device':mode==='Code'?'HTML + GSAP · Only run code you trust':action('example',I('shuffle',16)+'Try an example','textbtn')+'<a class="ml-mobile-link" href="#motion">'+I('layers',16)+' Motion Lab</a>'
+
 }
 function templateCard(t){
   return `<article class="template">
@@ -169,137 +166,46 @@ function addVoice(file){
   if(page()==='studio')return studio.useVoice(voice)
   state.mode='Voiceover';state.voice=voice;composer()
 }
-// Ideas are reviewed before project creation. A manual outline always works offline.
-let planning,disposeCut,recentCut,recentPlan
-function startCut(options){
-  const input={ratio:state.ratio,style:styles[state.style],brand:{...state.brand},...options}
-  close()
-  if(options.quick){
-    recentCut=input
-    location.hash='director/draft'
-  }else{
-    recentPlan=input
-    location.hash='plan'
-  }
-}
-function approvePlan(approved){
-  const {session,...input}=recentPlan
-  recentCut={...input,approved,lines:approved.scenes.map(s=>s.text)}
-  location.hash='director/draft'
-}
-async function planIdea(t,opt,topic){
-  const key=planning=new AbortController()
-  modal('Plan your reel','<p class="progress-note" id="modelCheck">Checking available tools…</p>')
-  const valid=()=>key===planning&&!key.signal.aborted&&dlg.open
-  const models={...await discover()}
-  if(topic.length>8000)models.text=models.local=false
-  if(!valid()||!$('#modelCheck'))return
-  const manual=()=>review(cut(topic).map(text=>({text,prompt:''})))
-  function review(items){
-    const rows=items.slice()
-    if(rows.length===1)rows.push({text:'',prompt:''},{text:'',prompt:''})
-    const form=()=>{
-      const labels=['Opening hook','Main point','Payoff']
-      const fields=rows.map((s,i)=>'<label><small>'+String(i+1).padStart(2,'0')+' · '+(rows.length===3?labels[i]:i===0?'Opening hook':i===rows.length-1?'Payoff':'Scene')+'</small><textarea maxlength="8000" placeholder="Write a line or leave blank">'+esc(s.text)+'</textarea></label>').join('')
-      modal('Review storyboard','<p>'+(items.some(s=>s.prompt)?'Review your AI draft.':'Manual draft · Add a line for each scene.')+' Blank scenes are skipped.</p><div class="review-lines">'+fields+'</div><button class="textbtn" id="addOutline">'+I('plus',14)+'Add scene</button><button class="primary full" id="makePlan">Plan shots '+I('right',16)+'</button>')
-      const read=()=>[...dlg.querySelectorAll('.review-lines textarea')].map((el,i)=>({text:el.value.trim(),prompt:el.value.trim()===rows[i].text?rows[i].prompt:''}))
-      $('#addOutline').onclick=()=>{
-        rows.splice(0,rows.length,...read(),{text:'',prompt:''})
-        form();$('.review-lines label:last-child textarea').focus()
-      }
-      $('#makePlan').onclick=()=>{
-        const draft=read().filter(r=>r.text)
-        if(!draft.length)return toast('Write an opening line first.')
-        startCut({...opt,lines:draft.map(r=>r.text),prompts:draft.map(r=>r.prompt)})
-      }
-    }
-    form()
-  }
-  if(!models.text&&!models.local)return manual()
-  modal('Plan your reel','<p>'+esc(topic.slice(0,140))+'</p><p class="progress-note">Review captions and image prompts before editing. '+(models.local?'AI runs on this device.':'Only the topic, style and format go to Azure.')+'</p><button class="primary full" id="planAI">'+I('sparkle',18)+'Draft with '+(models.local?'on-device AI':'Azure AI')+'</button><button class="outline full" id="manualPlan">Write my own scenes</button>')
-  $('#manualPlan').onclick=manual
-  $('#planAI').onclick=async()=>{
-    modal('Drafting storyboard','<div id="process-msg" role="status"></div><button id="cancelPlan" class="outline full">Cancel</button>')
-    const progress=$('#process-msg')
-    $('#cancelPlan').onclick=()=>{key.abort();close()}
-    const steps=['Read your idea','Write the scenes and visual prompts','Check the scene data']
-    const phase=n=>progress.innerHTML=steps.map((s,i)=>'<div class="step-item '+(i<n?'':i===n?'active':'pending')+'">'+I(i<n?'check':i===n?'repeat':'clock',16)+s+'</div>').join('')
-    phase(1)
-    try{
-      const result=await storyboard(topic,styles[state.style],state.ratio,opt.length||t.length,key.signal,!models.local)
-      if(!valid()||!progress.isConnected)return
-      phase(3)
-      review(result)
-    }catch{
-      if(!valid()||!progress.isConnected)return
-      manual()
-      $('.review-lines').insertAdjacentHTML('beforebegin','<p class="error-msg">The model couldn’t draft this idea. You can still write the scenes below.</p>')
-    }
-  }
-}
-function makeNarration(t,opt){
-  modal('Match your narration','<p>Paste the transcript or SRT for your recording. SRT timestamps take priority. Plain text uses reading pace and pauses in the audio.</p><label>Transcript <textarea id="transcript" class="voice-text" placeholder="Paste your lines or subtitles…">'+esc(state.draft.Script)+'</textarea></label><button id="beginVoice" class="primary full">Plan shots</button>')
-  $('#beginVoice').onclick=()=>{
-    const text=$('#transcript').value.trim()
-    const timed=fromSRT(text)
-    if(text.includes('-->')&&!timed)return toast('Check for overlapping or invalid SRT timestamps.')
-    if(!text&&!opt.quick)return toast('Add a transcript to plan shots with the Director.')
-    if(!text){close();return studio.create(t,{...opt,lines:['','',''],length:opt.voice.duration||opt.length||12})}
-    try{
-      const lines=timed?.lines||splitScript(text)
-      state.draft.Script=text
-      startCut({...opt,lines,times:timed?.times,length:opt.voice.duration})
-    }catch(e){toast(e.message)}
-  }
-}
-
-function generate(quick=false){
-  const {mode,draft,voice,style,duration}=state
+let creating=false
+async function generate(){
+  if(creating)return
+  const {mode,voice,draft,ratio,brand,style,duration}=state
+  const text=(mode==='Voiceover'?draft.Script:draft[mode])?.trim()||''
   if(mode==='Voiceover'&&!voice)return $('#audio').click()
-  const value=draft[mode]?.trim()||''
-  if(!value&&mode!=='Voiceover'){$('#prompt').focus({preventScroll:true});return toast(mode==='Code'?'Paste some code first.':'Add a topic or try an example first.')}
+  if(!text){
+    $(mode==='Voiceover'?'#voiceScript':'#prompt')?.focus()
+    return toast(mode==='Voiceover'?'Add your transcript or subtitles.':mode==='Code'?'Paste your HTML first.':'Start with a topic or script.')
+  }
   if(mode==='Code')return studio.createCode(draft.Code)
-  const hints=[/space|moon|planet|earth|star|sun|science/i,/mind|psych|brain|habit|song|flower/i,/sea|ocean|water|wave/i,/history|japan|samurai/i,/finance|money|invest|cash|rupee|₹|econom/i,/travel|mountain|hill/i,/race|car|speed/i,/fruit|vitamin|juice|food/i,/tower|pisa|italy/i]
-  let chosen=(/bakr[aei]|goat|बकर/i.test(value)&&data('goat'))||library[topics.indexOf(value)]||library[hints.findIndex(r=>r.test(value))]||library[0]
-  const matching=library.filter(t=>!style||t.style===styles[style])
-  const t=state.custom?data(state.custom):matching.includes(chosen)?chosen:matching[0]
-  const timed=mode==='Script'?fromSRT(value):null
-  if(mode==='Script'&&value.includes('-->')&&!timed)return toast('Check for overlapping or invalid SRT timestamps.')
-  let lines
-  try{lines=timed?.lines||(mode==='Script'?splitScript(value):chosen.lines)}
-  catch(e){return toast(e.message)}
-  const name=mode==='Voiceover'?voice.name:(timed?.lines.find(Boolean)||value).slice(0,70)
-  const length=duration==='Auto'?undefined:parseInt(duration)
-  const theme=state.custom||(mode==='Idea'&&topics.includes(value)?chosen.id:'')
-  state.custom=null
-  const opt={name,lines,length,times:timed?.times,theme,quick:quick===true}
-  if(mode==='Voiceover')return makeNarration(t,{...opt,voice})
-  if(mode==='Idea'&&!topics.includes(value))return planIdea(t,opt,value)
-  startCut(opt)
+  const timed=mode!=='Idea'?fromSRT(text):null
+  if(mode!=='Idea'&&text.includes('-->')&&!timed)return toast('Check the subtitle timestamps.')
+  const example=mode==='Idea'?library[topics.indexOf(text)]:null
+  const button=$('.generate'),label=button.innerHTML
+  creating=true;button.disabled=true;button.textContent='Opening…'
+  try{
+    const input={name:mode==='Voiceover'?voice.name:(timed?.lines.find(Boolean)||text).slice(0,70),ratio,brand:{...brand},style:styles[style],
+      lines:timed?.lines||example?.lines||splitScript(text),times:timed?.times||undefined,
+      topic:mode==='Idea'&&!example?text:'',theme:state.custom||example?.id||'',
+      length:duration==='Auto'?undefined:parseInt(duration),voice:mode==='Voiceover'?voice:null}
+    const project=await createDraft(input)
+    if(!button.isConnected)return
+    state.custom=null
+    await studio.create(null,{project,voice:input.voice})
+  }catch(e){toast(e.message)}
+  finally{creating=false;button.disabled=false;button.innerHTML=label}
 }
 const studio=workspace({$,I,esc,state,main,data,library,modal,close,action,ic,toast,time,save,logo})
 let disposeLab
 function render(){
-  disposeCut?.();disposeCut=null
   disposeLab?.();disposeLab=null
-  planning?.abort()
   close();studio.leave()
   const route=page()
   document.body.className='on-'+route
   document.title=({'create':'Create a reel','templates':'Templates','pricing':'Pricing','projects':'My projects','studio':'Editor'}[route]||'Create')+' · ReelCraft Studio'
   shell()
-  if(route==='plan'){
-    if(!recentPlan){location.replace('#create');return toast('Start a new plan with an idea, script or voiceover.')}
-    document.title='Director plan · ReelCraft Studio'
-    disposeCut=planRoom({main,I,esc,toast,options:recentPlan,approve:approvePlan,back:()=>{location.hash='create'}})
-    scrollTo(0,0);return
-  }
-  if(route==='director'){
-    document.title='Director’s cut · ReelCraft Studio'
-    const options=location.hash==='#director/draft'?recentCut:{name:'Ek Bakra Aur UP Ki Kursi',lines:splitScript(demoScript),ratio:'9:16',style:'Cinematic',brand:{...state.brand}}
-    if(!options){location.replace('#create');return toast('Paste your script again to start a new cut.')}
-    disposeCut=cutRoom({main,I,esc,toast,options,back:()=>{location.hash=options.approved?'plan':'create'},accept:project=>studio.create(null,{project,voice:options.voice})})
-    scrollTo(0,0);return
+  if(route==='director'||route==='plan'){
+    if(location.hash==='#director'){state.mode='Script';state.draft.Script=demoScript}
+    location.replace('#create');return
   }
   if(route==='motion'){
     document.title='Motion Lab · ReelCraft Studio'
@@ -328,7 +234,7 @@ const actions={
   remix:v=>{close();studio.create(data(v),{length:data(v).length,ratio:'9:16'})},
   delProject:v=>modal('Delete this draft?',`<p>This removes the saved storyboard from this browser.</p>${action('deleteDraft','Delete draft','primary full',v)}`),
   deleteDraft:v=>{clearProject(v).catch(()=>{});state.projects=state.projects.filter(p=>p.id!==v);save('projects',state.projects);close();projects()},
-  plan,generate,quickCut:()=>generate(true),...studio.actions
+  plan,generate,...studio.actions
 }
 document.addEventListener('click',e=>{
   if(e.target.closest('a'))close()
@@ -337,6 +243,7 @@ document.addEventListener('click',e=>{
 })
 document.addEventListener('input',e=>{
   const {id,value}=e.target
+  if(id==='voiceScript')state.draft.Script=value
   if(id==='prompt')state.draft[state.mode]=value
   if(id==='search'){state.query=value;filter()}
   if(page()==='studio')studio.input(e.target)
