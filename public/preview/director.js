@@ -92,3 +92,16 @@ export async function directShots(lines,style,ratio,signal,cloud=false){
   signal.throwIfAborted()
   return validateBrief(result,lines)
 }
+import {editRules,cleanResponse} from './plan-engine.js'
+export async function discuss(context,instruction,signal,cloud=false){
+  const input={action:'revise_plan',instruction,context}
+  if(!cloud&&capability.local){
+    const session=await LanguageModel.create({signal})
+    try{
+      const raw=await session.prompt(editRules+'\n'+JSON.stringify(input),{signal})
+      return cleanResponse(JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0]||'{}'))
+    }finally{session.destroy()}
+  }
+  if(cloud&&capability.text)return cleanResponse(await post(input,signal))
+  throw Error('That model is unavailable. You can continue with local edits.')
+}

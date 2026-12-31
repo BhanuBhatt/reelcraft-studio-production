@@ -49,7 +49,13 @@ export function upgrade(p){
 }
 export function sceneContext(p,s){
   // Never send other scenes, uploaded images, project HTML or chat history.
-  return {sceneId:s.key,revision:p.revision,ratio:p.ratio,scene:{text:s.text,sec:s.sec,motion:s.motion,asset:sourceLabel(s),color:s.color||p.brand.color}}
+  const memory=p.memory?{
+    style:String(p.memory.style||'').slice(0,64),palette:String(p.memory.palette||'').slice(0,32),
+    note:String(p.memory.note||'').slice(0,240),role:String(s.direction?.intent||'').slice(0,32),
+    visual:String(s.direction?.look||'').slice(0,32),type:String(s.fx?.type||'').slice(0,32),
+    transition:String(s.fx?.cut||'').slice(0,32),sound:String(s.fx?.cue||'').slice(0,32)
+  }:null
+  return {sceneId:s.key,revision:p.revision,ratio:p.ratio,...(memory?{memory}:{}),scene:{text:s.text,sec:s.sec,motion:s.motion,asset:sourceLabel(s),color:s.color||p.brand.color}}
 }
 export function validatePatch(p,id,fields){
   const s=p.scenes.find(x=>x.key===id)

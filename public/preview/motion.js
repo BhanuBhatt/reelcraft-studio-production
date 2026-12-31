@@ -13,6 +13,7 @@ export const motionCSS=`${actionCSS}
 .rc-stage .rc-scene .rc-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .rc-halo{position:absolute;inset:-20%;background:radial-gradient(ellipse at 46% 37%,#fffbf357,transparent 58%)}
 .rc-scene[data-plate=Photo] .rc-halo{display:none}
+.rc-scene[data-plate=Photo] .rc-wash:after{content:"";position:absolute;inset:0;background:var(--rc-tint,transparent);opacity:.27}
 .rc-scene[data-plate=Photo] .rc-wash{background:linear-gradient(180deg,#0e0d082b,transparent 32%,#09050114 50%,#090702a3)}
 .rc-scene[data-plate=Photo]:is([data-layout=Editorial],[data-layout=Poster]) .rc-wash{background:linear-gradient(180deg,#0a0a0b92,#0a0a0b2b 50%,#16110f42)}
 .rc-stage .rc-scene[data-dim=true] .rc-wash{background:linear-gradient(175deg,#0c1514a6,#09141380 40%,#091413cf)}
@@ -404,6 +405,7 @@ export function makeRenderer(root){
       box.dataset.plate=f.plate;box.dataset.layout=f.layout;box.dataset.ratio=ratio
       box.dataset.dim=!!f.contrast;box.dataset.rule=!!f.rule&&f.layout==='Cover'&&f.chart==='None';box.dataset.chart=f.chart;box.dataset.lettering=f.type
       box.style.setProperty('--rc-color',f.ground)
+      box.style.setProperty('--rc-tint',f.tint||'transparent')
       box.style.setProperty('--rc-pop',s.color||brand.color)
       box.style.setProperty('--rc-ink',f.ink)
       img(a.bg,f.plate==='Photo'?s.image:'');img(a.prop,s.overlay);a.prop.style.filter=''

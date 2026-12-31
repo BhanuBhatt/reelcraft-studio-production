@@ -26,7 +26,7 @@ export function cutRoom({main,I,esc,toast,accept,back,options}){
   const ctrl=(k,icon,name)=>btn(k,I(icon,18),'dr-icon',name)
   const speaker=()=>muted?'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 9h4l5-5v16l-5-5H3zM16 10l5 5m0-5-5 5"/></svg>':I('sound',20)
   const btnEl=k=>$('[data-dir="'+k+'"]')
-  const bar=()=>'<header class="dr-bar"><div class="row">'+ctrl('back','left','Back to Create')+'<h2>Director’s <em>cut</em></h2></div><span class="dr-name">'+esc(options.name)+'</span><div class="row dr-confirm">'+btn('edit','Open in editor','primary')+'</div></header>'
+  const bar=()=>'<header class="dr-bar"><div class="row">'+ctrl('back','left',options.approved?'Back to plan':'Back to Create')+'<h2>Director’s <em>cut</em></h2></div><span class="dr-name">'+esc(options.name)+'</span><div class="row dr-confirm">'+btn('edit','Open in editor','primary')+'</div></header>'
   function stop(){
     cancelAnimationFrame(frame);frame=0;audio?.pause()
     if(btnEl('play'))transport()
@@ -52,8 +52,8 @@ export function cutRoom({main,I,esc,toast,accept,back,options}){
     const alive=()=>!signal.aborted&&!task.signal.aborted
     const update=(i,label)=>{if(alive())progress(i,label)}
     try{
-      const beats=inspect(lines)
-      if(!withModel){
+      const beats=options.approved?null:inspect(lines)
+      if(!withModel&&!options.approved){
         void discover().then(f=>{
           if(signal.aborted||!canDirect(lines))return
           model=f.local?'On-device AI':f.text?'Azure AI':null
@@ -78,10 +78,9 @@ export function cutRoom({main,I,esc,toast,accept,back,options}){
         engine=model
       }
       if(!alive())return
-      const shots=planShots(beats,style,suggestions,options.theme)
+      const shots=options.approved?null:planShots(beats,style,suggestions,options.theme)
       update(2,options.times?'SRT':voice?'Voiceover':'Script')
-      const timing=schedule(lines,options)
-      const project=assemble(beats,shots,timing,{...options,engine})
+      const project=options.approved?structuredClone(options.approved):assemble(beats,shots,schedule(lines,options),{...options,engine})
       update(3,'Preparing')
       const result=await checkFrames(project,task.signal,(n,m)=>update(3,n+' / '+m))
       if(!alive())return
@@ -94,7 +93,7 @@ export function cutRoom({main,I,esc,toast,accept,back,options}){
       if(p){
         warn='Could not verify model suggestions. Your previous cut is unchanged.'
         show()
-      }else main.innerHTML='<div class="dr-wait"><section><h2>Review your input</h2><p>'+esc(e.message)+'</p>'+btn('back','Back to Create','outline full')+'</section></div>'
+      }else main.innerHTML='<div class="dr-wait"><section><h2>Review your input</h2><p>'+esc(e.message)+'</p>'+btn('back',options.approved?'Back to plan':'Back to Create','outline full')+'</section></div>'
     }
   }
   function show(){

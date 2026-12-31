@@ -3,6 +3,7 @@
 import {createServer} from 'node:http'
 import {readFile} from 'node:fs/promises'
 import {pathToFileURL} from 'node:url'
+import {editRules,cleanResponse} from '../public/preview/plan-engine.js'
 import {briefRules,validateBrief} from '../public/preview/direction.js'
 import {checkPlan,planRules,canDirect} from '../public/preview/director.js'
 import {motions,validatePatch} from '../public/preview/project.js'
@@ -54,7 +55,7 @@ export function createDirector(env={},request=fetch){
       requireInput(typeof image==='string'&&image.startsWith('iVBORw0KGgo')&&image.length<32000000,502)
       return {image}
     }
-    requireInput(['plan_story','update_scene','direct_shots'].includes(action))
+    requireInput(['plan_story','update_scene','direct_shots','revise_plan'].includes(action))
     requireInput(chat,403)
     let data,system,scene
     if(action==='direct_shots'){
@@ -62,13 +63,25 @@ export function createDirector(env={},request=fetch){
       requireInput(ratioList.includes(ratio)&&Array.isArray(lines)&&lines.every(t=>typeof t==='string')&&canDirect(lines))
       data={style:bounded(style,64),ratio,lines:lines.map((text,id)=>({id,text}))}
       system=briefRules
-    }else if(action==='update_scene'){
+    }else if(action==='update_scene'||action==='revise_plan'){
       const c=body.context,s=c?.scene
       requireInput(s&&motions.includes(s.motion)&&Number.isFinite(s.sec)&&ratioList.includes(c.ratio))
       requireInput(typeof s.text==='string'&&s.text.length<=8000&&/^#[\da-f]{6}$/i.test(s.color))
       scene={key:bounded(c.sceneId,128),text:s.text,sec:s.sec,motion:s.motion,color:s.color}
       data={instruction:bounded(body.instruction,600),ratio:c.ratio,scene:{text:s.text,sec:s.sec,motion:s.motion,color:s.color}}
-      system=rules
+      if(c.memory){
+        requireInput(typeof c.memory==='object'&&!Array.isArray(c.memory))
+        data.memory={}
+        for(const [key,n] of Object.entries({style:64,palette:32,note:240,role:32,visual:32,type:32,transition:32,sound:32})){
+          const value=c.memory[key]
+          if(value!==undefined){
+            requireInput(typeof value==='string'&&value.length<=n)
+            data.memory[key]=value
+          }
+        }
+      }
+      if(action==='revise_plan')requireInput(s.text.length<=1200)
+      system=action==='revise_plan'?editRules:rules
     }else{
       requireInput(ratioList.includes(body.ratio)&&Number.isFinite(body.length)&&body.length>=1&&body.length<=120)
       data={topic:bounded(body.topic,8000),style:bounded(body.style,64),ratio:body.ratio,duration:body.length}
@@ -79,6 +92,7 @@ export function createDirector(env={},request=fetch){
     const response=await call(chat,textKey,{model:env.AZURE_CHAT_DEPLOYMENT,messages:[{role:'system',content:system},{role:'user',content:JSON.stringify(data)}],
       response_format:{type:'json_object'},max_completion_tokens:scene?512:action==='direct_shots'?Math.min(4800,400+body.lines.length*265):1800},signal,60000)
     const result=JSON.parse(response.choices[0].message.content)
+    if(action==='revise_plan')return cleanResponse(result)
     if(action==='direct_shots')return {shots:validateBrief(result,body.lines)}
     if(!scene)return {scenes:checkPlan(result)}
     const fields=validatePatch({scenes:[scene]},scene.key,result)

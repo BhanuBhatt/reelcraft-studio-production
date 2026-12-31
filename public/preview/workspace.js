@@ -1,3 +1,4 @@
+import {memoryOf} from './plan-engine.js'
 import {layerRefs,props} from './stage-actions.js'
 import {extras,variants,localDirection,syncCounter} from './direction.js'
 import { sourcePanel } from './source-panel.js'
@@ -237,6 +238,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
         <div>${I('check',15)} Linked the visuals</div>
         <div>${I('check',15)} Built the preview</div>`}
       </details>
+      ${p.direction?action('editMemory',I('history',14)+' Project memory · '+(p.memory?'On':'Off'),'rp-editor-memory'):''}
       <small>${p.messages.length?'':p.direction?'Try “Scene 2 slow reveal”':'Try “Scene 2 zoom in”'}</small></div>`
       +p.messages.map(m=>`<div class="chat-line ${m.user?'mine':'reply'}">${m.user?'':'<div class="byline">'+I('sparkle',15)+' Director</div>'}${esc(m.text)}${m.action?action(m.action,esc(m.label),'outline full',m.value||''):''}</div>`).join('')
       +(flow?`<div class="chat-line reply" role="status">${esc(flow)} ${action('cancel',I('close',14)+'Cancel','textbtn')}</div>`:'')
@@ -704,7 +706,18 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     patch('Edit '+k,{[k]:next,...(k==='text'?{prompt:''}:{})},{input:true,merge:current().key+k})
   }
   function cancel(){job?.abort();job=null;flow='';if($('.messages'))messages()}
+  function editMemory(){
+    const info=p.memory||memoryOf(p,'')
+    modal('Project memory','<p>'+esc(info.style)+' · '+esc(info.palette)+' · '+p.scenes.length+' shots</p>'+
+      '<label>Creative preferences<input id="directionNote" type="text" maxlength="240" placeholder="e.g. warm tones and dry humour" value="'+esc(info.note)+'"></label>'+
+      '<p>Stored with this draft. Assisted edits can use the selected shot and these preferences. Turning memory off removes the note and keeps your edits.</p>'+
+      action('saveMemory',p.memory?'Save preferences':'Enable memory','primary full')+
+      (p.memory?action('clearMemory','Turn off & clear note','outline full'):''))
+  }
   const actions={
+    editMemory,
+    saveMemory:()=>{p.memory=memoryOf(p,$('#directionNote').value);close();storeDraft();messages()},
+    clearMemory:()=>{if(job)job.abort();delete p.memory;close();storeDraft();messages();toast('Memory off for this draft')},
     codeCut:()=>{
       const load=document.createElement('input')
       load.type='file';load.accept='image/jpeg,image/png,image/webp'
@@ -738,9 +751,9 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     downloadCut:async()=>{if(cutout)saveAs(await png(cutout.canvas),'cutout.png','image/png')},
     prompt,batchDialog,promptFor:key=>{const i=p.scenes.findIndex(s=>s.key===key);if(i<0)return toast('Scene no longer exists.');jump(i);slot='asset';if(current().locked)return toast('Unlock this scene first.');prompt()},
     copyPrompt:async()=>{try{await navigator.clipboard.writeText($('#imagePrompt').value);$('#imagePrompt').select();$('.modal-head h2').textContent='Prompt copied'}catch{$('#imagePrompt').select()}},
-    accept,send:()=>send(),hint:v=>send(v),cancel,generateImage:gen,engine:()=>{cloud=!cloud;provider();toast(cloud?'Azure on · Only the selected scene is sent':'Local edits only')},
+    accept,send:()=>send(),hint:v=>send(v),cancel,generateImage:gen,engine:()=>{cloud=!cloud;provider();toast(cloud?'Azure on · Selected shot and enabled preferences':'Local edits only')},
     sync,dropVoice:()=>{change('Remove narration',[{meta:{voiceRef:null,voiceName:null,peaks:null}}]);setupAudio();renderPanel()},
-    export:exportDialog,html,download:()=>{const {history,future,messages,...out}=p;saveAs(JSON.stringify(out,null,2),'storyboard.json','application/json');close()},
+    export:exportDialog,html,download:()=>{const {history,future,messages,memory,...out}=p;saveAs(JSON.stringify(out,null,2),'storyboard.json','application/json');close()},
     sceneJSON:()=>modal('Scene data','<textarea class="mono" readonly rows="13">'+esc(JSON.stringify(current(),null,2))+'</textarea>'),
     runCode:()=>codeView?.run(),
     restartCode:()=>codeView?.replay(),attachCodeImages:()=>$('#codeFiles').click(),

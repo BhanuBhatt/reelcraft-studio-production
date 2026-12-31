@@ -1,3 +1,4 @@
+@import './director-plan.css';
 #examples:has(.dr-demo){display:flex;align-items:center;justify-content:center;gap:18px;flex-wrap:wrap}
 #examples .ml-mobile-link{margin-left:0}
 .dr-demo{font-weight:700;gap:5px;color:var(--deep)}
