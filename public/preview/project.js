@@ -12,8 +12,22 @@ export const catalog=(id,variant=0)=>'assets/'+id+(variant?'-'+variant:'')+'.web
 export const visual=s=>s.asset||catalog(s.art,s.variant)
 export const sampleDuration=12
 export const sourceLabel=s=>s.assetName||s.art+(s.variant?' '+s.variant:'')
-export function promptFor(p,s){
-  return s.prompt||('Create a '+p.ratio+' editorial photograph for this line — “'+s.text+'”. One clear focal point, cinematic light, realistic textures, space in the lower third for captions, no lettering or watermarks.')
+// Keep the brief editable. Compose shared lighting and framing only on output.
+export function promptFor(p,s,slot='asset'){
+  const b=s.fx?.bible||p.direction?.bible
+  const i=slot.startsWith('part')?Number(slot.slice(4)):-1
+  const part=s.fx?.parts?.[i]
+  const cut=slot!=='asset'
+  const brief=part?.prompt||(i>=0?({Balance:['Left comparison object','Right comparison object'],Seats:['One chair'],Salute:['One cannon'],Throne:['One chair']}[s.fx?.action]?.[i]):'')||s.prompt||('Illustrate “'+s.text+'” with one specific subject in action.')
+  if(!b&&!cut&&!s.fx?.parts)return s.prompt||('Create a '+p.ratio+' editorial photograph for this line — “'+s.text+'”. One clear focal point, cinematic light, realistic textures, space in the lower third for captions, no lettering or watermarks.')
+  const lock=b?['Art direction — '+b.direction,'Key light — '+b.light,'Lens and perspective — '+b.lens,'Surface detail — '+b.material,'Grade — '+b.grade+' ('+b.ground+', '+b.ink+', '+b.accent+')','Continuity — '+b.continuity].join('. '):'Consistent perspective, directional studio light and realistic surface detail'
+  const framing=cut?'Single isolated object. Center the entire silhouette with clear margins. Pure solid #FFFFFF background, no floor, background shadows or reflections. Preserve subject shading and clean edges for cutout.':
+    p.ratio+' frame. Separate foreground and background depth. Reserve the lower third for captions.'+(s.fx?.parts?.length?' Background plate only. Leave action space clear and exclude these separately composited objects — '+s.fx.parts.map(v=>v.name).join(', ')+'.':'')
+  return [brief.slice(0,650),lock,framing,'No lettering, numerals, logos, watermarks, border or baked-in graphics.'].join('\n')
+}
+export function promptSheet(p){
+  return p.scenes.flatMap((s,i)=>s.text?[['Scene '+(i+1)+' · Background',promptFor(p,s)].join('\n'),
+    ...(s.fx?.parts||[]).map((v,j)=>'Scene '+(i+1)+' · '+v.name+' · part'+j+'.png\n'+promptFor(p,s,'part'+j))]:[]).join('\n\n')
 }
 export function cut(input){
   return input.split(/(?<=[?!.।])\s+|\n+/).flatMap(text=>{

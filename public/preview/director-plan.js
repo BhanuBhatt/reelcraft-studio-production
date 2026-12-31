@@ -1,3 +1,4 @@
+import {styleShot,choreograph,bindAssets} from './art-direction.js'
 import {localArt} from './local-art.js'
 import {compile,recording,reviewIssues,inspect,planShots,assemble,schedule} from './direction.js'
 import {localEdit,revise,explainChange,isApproval,shotIndex,memoryOf} from './plan-engine.js'
@@ -52,11 +53,13 @@ function item(p,i,code=false){
   const s=p.scenes[i],f=effect(s)
   return {id:i+1,text:short(s.text,1400),sec:s.sec,role:s.direction?.intent||'',motion:s.motion,cut:f.cut,type:f.type,cue:f.cue,
     layout:f.layout,look:s.direction?.look||'',object:f.object,color:s.color||p.brand.color,asset:srcName(s),
+    ...(f.parts?{parts:f.parts,rig:f.action}:{}),
     concept:short(s.concept,300),prompt:short(s.prompt,code?180:120),
-    band:f.layout==='Caption'?'15–58%':f.layout==='Cover'?'65–83%':'45–80%'}
+    band:s.overlay?'10–30%':f.layout==='Caption'?'15–58%':f.layout==='Cover'?'65–83%':'45–80%'}
 }
-function request(p,mode,indices,instruction,signal,charge){
-  return turn({mode,ratio:p.ratio,style:p.direction?.style||'Auto style',duration:total(p),
+function request(p,mode,indices,instruction,signal,charge,bible=p.direction?.bible){
+  if(mode!=='plan'&&indices.length===1)bible=p.scenes[indices[0]].fx?.bible||bible
+  return turn({mode,bible,ratio:p.ratio,style:p.direction?.style||'Auto style',duration:total(p),
     shots:indices.map(i=>item(p,i,mode==='animate')),instruction,
     memory:p.memory?short([p.memory.style,p.memory.palette,p.memory.note].filter(Boolean).join(' · '),400):'',
     recent:mode==='chat'||mode==='clarify'?p.messages.slice(1,-1).filter(m=>!m.status).slice(-4).map(m=>(m.user?'Creator ':'Director ')+short(m.text,330)):[]},signal,charge)
@@ -73,9 +76,10 @@ function applyArt(s,o,i){
   if(o.look==='Headline'&&!s.asset&&!s.overlay&&(!fx.action||fx.action==='None')){
     fx.plate='Ink';fx.layout=o.concept?'Editorial':'Cover';fx.chart='None';fx.ground='#191d20';fx.ink='#fffaf0'
   }
-  return {...s,fx,...(o.motion?{motion:o.motion}:{}),...(o.prompt?{prompt:o.prompt}:{}),
+  const shot={...s,fx,...(o.motion?{motion:o.motion}:{}),...(o.prompt?{prompt:o.prompt}:{}),
     ...(o.concept?{concept:o.concept}:{}),...(o.color?{color:o.color}:{}),...(o.captions!=null?{captions:o.captions}:{}),
     direction:{...s.direction,...(o.reason?{reason:o.reason}:{}),...(o.look==='Headline'&&fx.plate==='Ink'?{look:'Headline'}:{})}}
+  return bindAssets(choreograph(shot,o))
 }
 function makePlan(p,answer,idea){
   const byId=new Map(answer.shots.map(o=>[o.id,o]))
@@ -88,9 +92,19 @@ function makePlan(p,answer,idea){
   plan.scenes=plan.scenes.map((s,i)=>{
     if(!idea)s.key=p.scenes[i].key
     const o=byId.get(i+1)
-    return o?applyArt(s,o,i):s
+    if(!o)return s
+    // Topic heuristics are for offline drafts. The approved shot chooses its own mechanics.
+    if(s.fx.autoAction)s.fx={...shots[i].fx,action:'None',autoAction:false}
+    if(o.look==='Cutout'&&!s.overlay&&!o.parts?.length&&!o.rig){
+      return applyArt(s,{...o,rig:'Layers',parts:[{name:'Subject',prompt:short(o.prompt||s.text,360)}]},i)
+    }
+    return applyArt(s,o,i)
   })
-  const themed=answer.palette?revise(plan,{index:0,fields:{},overall:answer.palette},true):plan
+  if(answer.bible){
+    plan.direction.bible=answer.bible
+    plan.scenes=plan.scenes.map(s=>styleShot(s,answer.bible))
+  }
+  const themed=!answer.bible&&answer.palette?revise(plan,{index:0,fields:{},overall:answer.palette},true):plan
   return {scenes:themed.scenes,direction:themed.direction,sfx:themed.scenes.some(s=>s.fx.cue!=='Off')}
 }
 export async function initialPlan(p,signal,charge){
@@ -101,7 +115,7 @@ export async function initialPlan(p,signal,charge){
   if(idea)results.push(await request(p,'idea',[],p.studio.topic,signal,charge))
   else for(let i=0;i<indices.length;i+=16){
     const batch=indices.slice(i,i+16)
-    const result=await request(p,'plan',batch,'Plan the supplied script. Part '+(i/16+1)+' of '+Math.ceil(indices.length/16)+'. Use the supplied IDs. '+short(results[0]?.reply),signal,charge)
+    const result=await request(p,'plan',batch,'Plan the supplied script. Part '+(i/16+1)+' of '+Math.ceil(indices.length/16)+'. Use the supplied IDs. '+short(results[0]?.reply),signal,charge,results[0]?.bible)
     results.push(result)
     if(!result.shots.length)return {phase:'questions',reply:result.reply}
   }
@@ -119,7 +133,7 @@ function operations(p,next){
     const sound=next.scenes.some((s,i)=>((p.scenes[i].locked?p.scenes[i]:s).fx?.cue||'Off')!=='Off')
     const meta={}
     if(sound!==p.sfx&&next.scenes.some((s,i)=>!p.scenes[i].locked&&s.fx?.cue!==p.scenes[i].fx?.cue))meta.sfx=sound
-    if(p.direction&&next.direction?.palette!==p.direction.palette){
+    if(p.direction&&(next.direction?.palette!==p.direction.palette||next.direction?.bible!==p.direction.bible)){
       meta.direction=next.direction
       if(p.memory)meta.memory={...p.memory,palette:next.direction.palette}
     }
@@ -145,18 +159,25 @@ export async function respond(p,selected,input,signal,charge){
     }
   }
   if(!ai())throw Error('AI is offline. You can still adjust the selected shot in Scenes or Assets.')
-  const broad=/\b(?:all scenes|entire|whole|overall|storyboard|full script|puri|poori|saare|sare|sabhi|sab scenes|whole reel|entire reel)\b/i.test(input)
+  const broad=/\b(?:all scenes|entire|whole|overall|storyboard|full script|puri|poori|saare|sare|sabhi|sab scenes|whole reel|entire reel|reel-wide|project-wide|global)\b/i.test(input)
   const targets=broad?spoken(p).slice(0,20):[i]
   const answer=await request(p,'chat',targets,input,signal,charge)
   let next=p
-  if(answer.palette)next=revise(p,{index:i,fields:{},overall:answer.palette},true)
+  const restyle=broad||(!/\b(scene|shot|hook|intro|outro)\b/i.test(input)&&/theme|style|palette|look|aesthetic|visual direction/i.test(input))
+  if(answer.bible&&restyle){
+    next={...p,direction:{...p.direction,bible:answer.bible,palette:'Custom'},scenes:p.scenes.map(s=>s.locked?s:styleShot(s,answer.bible))}
+  }else if(answer.palette&&restyle)next=revise(p,{index:i,fields:{},overall:answer.palette},true)
   const custom=[]
-  if(answer.all||answer.shots.length){
+  const global=restyle||/\b(all|sab|every|each)\b/i.test(input)
+  if(answer.all||answer.shots.length||answer.bible&&!restyle||answer.palette&&!restyle){
     const changes=new Map(answer.shots.map(o=>[o.id-1,o]))
+    if(!restyle&&(answer.bible||answer.palette)&&!changes.has(i))changes.set(i,{})
     next={...next,scenes:next.scenes.map((s,k)=>{
-      if(s.locked||(!changes.has(k)&&!answer.all)||!s.text)return s
+      if(s.locked||(!changes.has(k)&&!(answer.all&&(global||k===i)))||!s.text)return s
       const fields={...answer.all,...changes.get(k)}
       let shot=applyArt(s,fields,k)
+      if(answer.palette&&!restyle&&changes.has(k))shot=revise({...next,scenes:[shot]},{index:0,fields:{palette:answer.palette}},true).scenes[0]
+      if(answer.bible&&!restyle&&changes.has(k))shot=styleShot(shot,answer.bible)
       if(fields.text&&s.text!==fields.text){
         shot=revise({...next,scenes:[shot]},{index:0,fields:{text:fields.text}},true).scenes[0]
         if(fields.prompt)shot.prompt=fields.prompt
@@ -172,7 +193,7 @@ export async function buildMotion(p,indices,signal,charge,progress){
   let next={...p,scenes:p.scenes.slice()},failed=false
   const selected=indices.filter(i=>{
     const s=p.scenes[i]
-    return s?.concept&&s.fx?.renderedConcept!==s.concept&&!s.locked&&s.sec>.6&&!s.overlay&&(!s.fx.action||s.fx.action==='None')&&(!s.fx.chart||s.fx.chart==='None')
+    return s?.concept&&s.fx?.renderedConcept!==s.concept&&!s.locked&&s.sec>.6&&(!s.fx.action||['None','Layers'].includes(s.fx.action))&&(!s.fx.chart||s.fx.chart==='None')
   }).slice(0,3)
   if(selected.length&&ai()){
     progress('Animating '+selected.length+' hero shot'+(selected.length===1?'':'s')+'…')

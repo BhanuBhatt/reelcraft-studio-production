@@ -364,6 +364,10 @@ export function localDirection(s,request){
 }
 export function syncCounter(s,fields){
   if(!s?.direction||typeof fields.text!=='string'||s.text===fields.text||fields.fx)return fields
+  if(s.fx?.action==='Grid'){
+    const point=dataPoint(fields.text)
+    return {...fields,fx:point&&seatCount(point)?{...s.fx,...point}:{...s.fx,action:'Layers'}}
+  }
   if(!s.fx?.autoCounter&&!s.fx?.autoAction)return fields
   const point=dataPoint(fields.text),fx={...s.fx}
   if(fx.autoCounter)Object.assign(fx,{chart:point?'Counter':'None',...point})

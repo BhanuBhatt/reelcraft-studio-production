@@ -53,7 +53,7 @@ export async function checkFrames(p,signal,progress=()=>{},changed=null){
         fixed++
       }
       if(layerRefs(s).some(ref=>!source(ref)||missing.has(source(ref)))){
-        s={...s,fx:{...s.fx,action:'None'}}
+        if(!s.fx.parts)s={...s,fx:{...s.fx,action:'None'}}
         notes.push({i,message:'Object missing. Restore the cutout in Assets.'});fixed++
       }
       const sample=()=>{
@@ -65,7 +65,7 @@ export async function checkFrames(p,signal,progress=()=>{},changed=null){
           const fraction=page&&scene.pages.length>=3?page.start+.84*(page.end-page.start):(j+.8)/n
           const t=s.sec*fraction
           // Inspect the host layout. Sandboxed code is outside the DOM probe.
-          if(scene.fx.clip)delete scene.fx.clip
+          if(scene.fx.clip)scene.fx.clip={tracks:scene.fx.clip.tracks}
           renderer.paint(scene,t,p.brand,p.ratio)
           checks++
           const stage=root.getBoundingClientRect()

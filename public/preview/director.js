@@ -106,7 +106,7 @@ export async function discuss(context,instruction,signal,cloud=false){
   if(cloud&&capability.text)return cleanResponse(await post(input,signal))
   throw Error('That model is unavailable. You can continue with local edits.')
 }
-import {cleanTurn,cleanResult,codeRules,directorRules} from './creative.js'
+import {cleanTurn,cleanResult,rulesFor} from './creative.js'
 // The server is preferred. A preinstalled model can work without cloud inference.
 export async function turn(payload,signal,record){
   const input=cleanTurn(payload)
@@ -122,7 +122,7 @@ export async function turn(payload,signal,record){
   if(capability.local){
     const session=await LanguageModel.create({signal})
     try{
-      const rules=input.mode==='animate'?codeRules:directorRules
+      const rules=rulesFor(input)
       const raw=await session.prompt(rules+'\n'+JSON.stringify(input),{signal})
       signal.throwIfAborted()
       return cleanResult(JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0]||'{}'),input)

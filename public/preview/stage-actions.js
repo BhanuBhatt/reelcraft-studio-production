@@ -5,6 +5,7 @@ export const props={Cash:'assets/p-cash.webp',Throne:'assets/p-throne.webp',Cann
 const parts={Balance:[props.Cash,props.Throne],Salute:[props.Cannon],Seats:[props.Chair],Throne:[props.Throne]}
 export function layerRefs(s){
   const name=s.fx?.action
+  if(s.fx?.parts&&['Layers','Balance','Grid','Stamp','Split','Drop','Dust'].includes(name))return s.fx.parts.map((_,i)=>s['part'+i]||null)
   return (Object.hasOwn(parts,name)?parts[name]:[]).map((ref,i)=>s['part'+i]||ref)
 }
 
@@ -81,6 +82,25 @@ export const actionCSS=String.raw`
 .rc-arena{inset:18% 1% 8%;border-radius:50%;background:repeating-radial-gradient(ellipse at center,#ffe1982b 0 .25cqw,transparent .38cqw 7cqw),radial-gradient(ellipse,#1e624b,#062c25 70%);box-shadow:inset 0 0 0 .8cqw #cd963d,inset 0 0 0 1.1cqw #ffe898,inset 0 0 9cqw #111a0ec9,0 3cqw 6cqw #180803a0}
 .rc-stage .rc-set .rc-seat,#canvas.rc-stage .rc-set .rc-seat{filter:drop-shadow(0 .65cqw .38cqw #0e0906ba)}
 .rc-count{position:absolute;top:3%;width:100%;text-align:center;font:italic 400 16cqw/1.15 Fraunces,serif;color:#ffe39c;text-shadow:0 1cqw 3cqw #130800;font-variant-numeric:tabular-nums}
+.rc-scene[data-action] .rc-action.rc-designed{background:none}
+.rc-scene[data-action]:has(.rc-designed) .rc-type{color:var(--rc-ink);text-shadow:none}
+.rc-scene[data-action][data-plate=Photo]:has(.rc-designed) .rc-type{text-shadow:0 .4cqw 1.2cqw #000b}
+.rc-designed .rc-set{--gold:linear-gradient(var(--rc-pop),color-mix(in srgb,var(--rc-pop),white 55%) 20%,var(--rc-pop) 36%,color-mix(in srgb,var(--rc-pop),black 38%));--post:var(--gold)}
+.rc-designed .rc-hub,.rc-designed .rc-beam:before,.rc-designed .rc-beam:after,.rc-designed .rc-pan:after,.rc-designed .rc-pan-arm:before,.rc-designed .rc-pan-arm:after{background:var(--gold)}
+.rc-designed .rc-petal{background:var(--rc-pop);border-radius:50%;box-shadow:none;opacity:.42}
+.rc-action .rc-piece{position:absolute;object-fit:contain;height:auto;max-height:49%;filter:drop-shadow(0 1.8cqw 1.6cqw #0004)}
+.rc-proof{display:grid;place-items:center;border:solid .22cqw currentColor;border-radius:1.4cqw;color:var(--rc-ink);background:var(--rc-color);font-size:3.2cqw;text-align:center;overflow-wrap:anywhere;padding:3%;min-height:14%}
+.rc-matrix{position:absolute;inset:24% 10% 33%;display:grid;gap:.5cqw}
+.rc-matrix .rc-unit{width:100%;height:100%;object-fit:contain;min-width:0;min-height:0}
+.rc-matrix i{background:var(--rc-pop);border-radius:.4cqw}
+.rc-total{position:absolute;top:6%;width:100%;text-align:center;font-size:8cqw;color:var(--rc-ink);font-variant-numeric:tabular-nums}
+.rc-panel-door{position:absolute;top:0;width:50.2%;height:100%;background:linear-gradient(112deg,var(--rc-color),color-mix(in srgb,var(--rc-color),var(--rc-pop) 25%));box-shadow:0 0 4cqw #0005;outline:solid .23cqw var(--rc-pop)}
+.rc-door-img,.rc-document-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.rc-leaf{position:absolute;left:50%;top:39%;width:62%;height:44%;background:var(--rc-ink);box-shadow:0 2cqw 4cqw #0004;border-radius:.7cqw;padding:6%}
+.rc-stroke{background:var(--rc-color);height:4%;margin-bottom:5%;opacity:.5}
+.rc-stroke:first-child{width:54%;height:8%;opacity:.92}
+.rc-seal{position:absolute;right:9%;bottom:12%;width:34%;aspect-ratio:1;display:grid;place-items:center;background:var(--rc-color);color:var(--rc-pop);border:.7cqw double;border-radius:50%;font:700 10cqw/1 sans-serif;overflow:hidden}
+.rc-seal:has(img){background:none;border:0;border-radius:0}
 `
 // Every property is sampled from absolute scene time, including non-monotonic seeks.
 export function mountAction(host,s,node){
@@ -90,11 +110,98 @@ export function mountAction(host,s,node){
   const pop=t=>1-Math.pow(1-clamp(t),3)
   const fix=n=>+n.toFixed(3)
   host.hidden=!name||name==='None'
+  host.classList.remove('rc-designed')
   if(host.hidden)return
-  if(name==='Petals'){
+  // These layers are trusted host nodes. Generated code gets timing and slot
+  // names only. Missing images keep their slot, so later uploads need no AI.
+  const parts=s.fx.parts||[]
+  const skin=s.fx.bible||parts.length||['Split','Stamp','Drop','Dust','Grid','Layers'].includes(name)
+  host.classList.toggle('rc-designed',!!skin)
+  const item=(parent,i,cls='piece')=>{
+    const src=s.parts[i],el=node(parent,cls,src?'img':'span')
+    if(src)el.src=src
+    else{
+      el.classList.add('rc-proof')
+      el.textContent=parts[i]?.name||''
+    }
+    return el
+  }
+  if(name==='Layers'||name==='Drop'){
+    const objects=parts.map((_,i)=>{
+      const el=item(host,i)
+      const keys=s.fx.clip?.tracks?.find(track=>track.slot===i)?.keys
+      return p=>{
+        let x=parts.length===1?50:i?68:32,y=38,w=parts.length===1?65:42,r=0,alpha=1
+        if(keys?.length){
+          let j=1
+          while(j<keys.length-1&&keys[j][0]<p)j++
+          const a=keys[j-1],b=keys[j],u=clamp((p-a[0])/(b[0]-a[0]))
+          const t=u*u*(3-2*u)
+          const pose=a.map((val,k)=>val+t*(b[k]-val))
+          ;[,x,y,w,r,alpha]=pose
+        }else if(name==='Drop'){
+          const dt=p-.46-i*.13,fall=clamp(1+dt/.38)
+          y+=dt<0?-58*(1-fall*fall):-9*Math.exp(-10*dt)*Math.abs(Math.sin(34*dt))
+          r=(1-fall)*-12
+        }else{
+          const t=pop((p-i*.17)/.34)
+          x+=(i?1:-1)*12*(1-t);y+=4*(1-t)-p*(i?2:4)
+          r=(i?1:-1)*(1-t)*7;w*=.94+.06*t+.04*p
+        }
+        el.style.cssText='left:'+fix(x)+'%;top:'+fix(y)+'%;width:'+fix(w)+'%;opacity:'+fix(alpha)+';transform:translate(-50%,-50%) rotate('+fix(r)+'deg)'
+      }
+    })
+    return p=>objects.forEach(draw=>draw(p))
+  }
+  if(name==='Grid'){
+    const n=seatCount(s.fx)
+    if(!n)return
+    const field=node(host,'matrix'),cols=Math.ceil(Math.sqrt(n*1.5))
+    field.style.gridTemplateColumns='repeat('+cols+',1fr)'
+    field.style.gridTemplateRows='repeat('+Math.ceil(n/cols)+',1fr)'
+    const units=Array.from({length:n},()=>s.parts[0]?item(field,0,'unit'):node(field,'unit','i'))
+    const count=node(host,'total')
+    return p=>{
+      const k=clamp(p/.76)*n
+      count.textContent=String(Math.ceil(k))
+      units.forEach((el,i)=>{
+        const t=pop((k-i)/Math.max(1,n*.07))
+        el.style.opacity=t
+        el.style.transform='translateY('+fix(-40*(1-t))+'%) scale('+fix(.6+.4*t)+')'
+      })
+    }
+  }
+  if(name==='Split'){
+    const panels=[0,1].map(i=>{
+      const panel=node(host,'panel-door')
+      panel.style.left=i*50+'%'
+      if(s.parts[i])item(panel,i,'door-img')
+      return panel
+    })
+    return p=>panels.forEach((el,i)=>{
+      const t=clamp((p-.08-i*.035)/.66)
+      el.style.transform='translateX('+fix((i?1:-1)*104*t*t*(3-2*t))+'%)'
+    })
+  }
+  if(name==='Stamp'){
+    const card=node(host,'leaf'),seal=node(card,'seal')
+    if(s.parts[0])item(card,0,'document-img')
+    else for(let i=0;i<5;i++)node(card,'stroke')
+    if(s.parts[1])item(seal,1,'door-img')
+    else seal.textContent='✓'
+    card.append(seal)
+    return p=>{
+      const t=pop(p/.29),d=p-.43,u=clamp(1+d/.14)
+      const impact=d<0?0:Math.exp(-21*d)*Math.sin(d*55)
+      card.style.transform='translate(-50%,'+fix(-50+14*(1-t)+impact*3)+'%) rotate('+fix(-4+7*(1-t)+impact)+'deg)'
+      seal.style.opacity=clamp(u*2)
+      seal.style.transform='rotate(-14deg) scale('+fix(1+1.9*(1-u*u)-.14*impact)+')'
+    }
+  }
+  if(name==='Petals'||name==='Dust'){
     const particles=Array.from({length:21},(_,i)=>{
       const el=node(host,'petal','i')
-      const width=1.3+(i*7%9)*.35
+      const width=name==='Dust'?.26+(i%3)*.14:1.3+(i*7%9)*.35
       el.style.cssText='width:'+width+'%;height:'+width*.64+'cqw;left:'+(i*23%99)+'%;filter:blur('+(i%5===0?.6:.07)+'cqw)'
       return el
     })
@@ -109,9 +216,9 @@ export function mountAction(host,s,node){
   }
   const set=node(host,'set')
   const part=(parent,i,extra='',style='')=>{
-    const el=node(parent,'part','img')
+    const el=item(parent,i,'part')
     if(extra)el.classList.add('rc-'+extra)
-    el.src=s.parts[i];el.style.cssText=style
+    el.style.cssText=style
     return el
   }
   const count=node(set,'count')

@@ -1,4 +1,4 @@
-import {cleanTurn,cleanResult,codeRules,directorRules} from '../public/preview/creative.js'
+import {cleanTurn,cleanResult,rulesFor} from '../public/preview/creative.js'
 
 export function createCreativeAPI(env,request=fetch){
   const key=env.AZURE_OPENAI_API_KEY
@@ -42,8 +42,8 @@ export function createCreativeAPI(env,request=fetch){
     const url=separate?env.AZURE_CODE_URL:chat
     if(!texts)fail(429)
     texts--
-    const response=await send(url,key,{model,messages:[{role:'system',content:code?codeRules:directorRules},{role:'user',content:JSON.stringify(input)}],
-      response_format:{type:'json_object'},max_completion_tokens:code?Math.min(10000,3400*input.shots.length):input.mode==='chat'?2200:Math.max(3200,400+input.shots.length*310)},signal)
+    const response=await send(url,key,{model,messages:[{role:'system',content:rulesFor(input)},{role:'user',content:JSON.stringify(input)}],
+      response_format:{type:'json_object'},max_completion_tokens:code?Math.min(10000,3400*input.shots.length):input.mode==='chat'?2200:Math.max(4000,800+input.shots.length*420)},signal)
     const usage=response.usage
     const prefix=separate?'CODE':'CHAT'
     const a=rate(env[prefix+'_INPUT_USD_PER_MILLION']),b=rate(env[prefix+'_OUTPUT_USD_PER_MILLION'])

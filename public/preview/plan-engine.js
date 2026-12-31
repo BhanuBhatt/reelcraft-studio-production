@@ -108,6 +108,7 @@ export function localEdit(p,selected,input){
 function recolor(s,name){
   const [ground,ink,accent]=palettes[name],photo=s.fx.plate==='Photo'
   const fx={...s.fx,ground,ink:photo?'#fffaf0':ink,tint:photo?ground:'',palette:name}
+  if(fx.bible)fx.bible={...fx.bible,ground,ink,accent,grade:name+' palette'}
   if(['Ink','Paper'].includes(fx.plate))fx.plate=name==='Paper'?'Paper':'Ink'
   return {...s,fx,color:photo&&name==='Paper'?'#ffd586':accent}
 }
@@ -149,7 +150,13 @@ export function revise(p,operation,locked){
     if(all&&!i)delete edits.cut
     return patchShot(p,base,i,edits)
   })}
-  if(overall)next.direction.palette=overall
+  if(overall){
+    next.direction.palette=overall
+    if(next.direction.bible){
+      const [ground,ink,accent]=palettes[overall]
+      next.direction.bible={...next.direction.bible,ground,ink,accent,grade:overall+' palette'}
+    }
+  }
   next.sfx=next.scenes.some(s=>s.fx.cue!=='Off')
   return next
 }

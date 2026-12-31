@@ -8,7 +8,7 @@ import { sourcePanel } from './source-panel.js'
 import { codeWorkspace } from './code-workspace.js'
 import { projectName } from './code-player.js'
 import { sampleHooks } from './library.js'
-import { uid,total,start,label,motions,fonts,presets,catalog,visual,promptFor,distribute,newProject,upgrade,commit,travel,validatePatch,targetIndex,parseLocal } from './project.js'
+import { uid,total,start,label,motions,fonts,presets,catalog,visual,promptFor,promptSheet,distribute,newProject,upgrade,commit,travel,validatePatch,targetIndex,parseLocal } from './project.js'
 import { put,restore,saveSource,loadSource,pixels,png,source,waveform } from './media.js'
 import { art,file,cueCrossed } from './motion.js'
 import { player,poster,standalone,stageCSS,playSFX } from './render.js'
@@ -498,13 +498,13 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
   function assetsPanel(){
     const s=current()
     const parts=layerRefs(s)
-    if(slot.startsWith('part')&&!parts[Number(slot.slice(4))])slot='asset'
+    if(slot.startsWith('part')&&Number(slot.slice(4))>=parts.length)slot='asset'
     const active=slot==='asset'?visual(s):slot==='overlay'?s.overlay:parts[Number(slot.slice(4))]
     const list=[...p.assets,...Object.entries(props).map(([name,ref])=>({name,ref})),...extras.map((a,i)=>({ref:catalog(a),name:['Empty wallet','Voter','Assembly'][i]})),...art.map(a=>({ref:file(a),name:a})),...(s.art==='goat'?[{name:'Goat · No garland',ref:'assets/plain-goat.webp'}]:[]),
       ...[0,1,2].flatMap(j=>library.map(t=>({ref:catalog(t.id,j),name:t.name+' '+(j+1)})))]
     return `<div class="row heading"><h3>Assets</h3>${action('cutout',I('cut',15)+'Cutout','tiny')}</div>
       <div class="layer-choice">${action('slot','Background',slot==='asset'?'current':'','asset')}${action('slot','Overlay',slot==='overlay'?'current':'','overlay')}</div>
-      ${parts.length?'<div class="src-parts">'+parts.map((ref,i)=>action('slot','<img alt="" src="'+src(ref)+'"> '+(s.fx.action==='Balance'?['Left pan','Right pan'][i]:s.fx.action==='Seats'?'Seat':s.fx.action==='Salute'?'Cannon':'Chair'),slot==='part'+i?'current':'','part'+i)).join('')+'</div>':''}
+      ${parts.length?'<div class="src-parts">'+parts.map((ref,i)=>action('slot',(ref?'<img alt="" src="'+src(ref)+'"> ':'')+(s.fx.parts?.[i]?esc(s.fx.parts[i].name):s.fx.action==='Balance'?['Left pan','Right pan'][i]:s.fx.action==='Seats'?'Seat':s.fx.action==='Salute'?'Cannon':'Chair'),slot==='part'+i?'current':'','part'+i)).join('')+'</div>':''}
       ${slot==='overlay'&&s.overlay?`<div class="split"><label>Size %<input id="scale" type="number" min="10" max="150" value="${s.scale||(s.fx?74:75)}"></label><label>Top %<input id="y" type="number" min="5" max="95" value="${s.y||(s.fx?51:43)}"></label></div>${action('dropProp','Remove overlay','textbtn')}`:''}
       <div class="asset-tools">${action('uploadImage',I('upload',16)+'Upload','outline')}${action('prompt',I('sparkle',16)+'AI image','outline')}</div>
       ${features().image&&slot==='asset'&&p.scenes.length>1?action('batchDialog',I('sparkle',14)+'Generate for multiple scenes','textbtn full'):''}
@@ -651,6 +651,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
           storeDraft();renderPanel();cut(ref)
         }catch{toast('Could not load this photo.')}
       }
+      if(!ref){preview.textContent='Choose a photo to cut out.';return}
       const image=await pixels(source(ref))
       if(!alive()||!preview.isConnected)return
       cutout=image
@@ -659,7 +660,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     }catch{close();toast('Unable to open image. Upload a PNG or JPG.')}
   }
   function prompt(){
-    modal('Scene image',`<label>Image prompt<textarea id="imagePrompt" rows="5">${esc(promptFor(p,current()))}</textarea></label>
+    modal('Scene image',`<label>Image prompt<textarea id="imagePrompt" rows="5">${esc(promptFor(p,current(),slot))}</textarea></label>
       ${action('copyPrompt',I('copy',16)+'Copy prompt','outline full')}
       ${features().image?'<p class="progress-note">One Azure image request. Provider charges may apply.</p>'+action('generateImage',I('sparkle',16)+'Generate one image','primary full'):'<p class="notice">Pro generation is offline. Copy the prompt and upload your own image.</p>'}
       ${action('uploadImage',I('upload',16)+'Upload replacement','outline full')}`)
@@ -751,7 +752,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
         if(!isHere(n))return
         p.assets.unshift({ref,name:'Generated image '+(index+1),kind:'AI'})
         storeDraft()
-        pending.push({key:item.key,set:{asset:ref,assetName:'Generated image',prompt:item.prompt}})
+        pending.push({key:item.key,set:{asset:ref,assetName:'Generated image',prompt:item.prompt.split('\nArt direction — ')[0]}})
         if(token.signal.aborted)return
       }
       if(revision===p.revision&&pending.length&&change('Generate scene images',pending)){
@@ -773,7 +774,16 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     job=token;flow='Generating one image…'
     openPanel('Director');messages()
     try{
-      const blob=await generateImage(text,p.ratio,token.signal,v=>meter(owner,v))
+      const prop=layer.startsWith('part')
+      let blob=await generateImage(text,prop?'1:1':p.ratio,token.signal,v=>meter(owner,v))
+      if(prop){
+        const url=URL.createObjectURL(blob)
+        try{
+          const mask=await pixels(url)
+          mask.apply(32,true)
+          blob=await png(mask.canvas)
+        }finally{URL.revokeObjectURL(url)}
+      }
       if(!isHere(n)||token.signal.aborted)return
       const ref=await put(blob,p.id)
       if(!isHere(n)||token.signal.aborted)return
@@ -822,8 +832,13 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     }
     if(!['line','duration','motion','imagePrompt','captions','captionStyle','font','color','scale','y'].includes(id))return
     if(!el.validity.valid||(!value&&el.type==='number'))return
+    if(id==='imagePrompt'&&slot.startsWith('part')&&current().fx?.parts){
+      const fx=current().fx
+      const parts=fx.parts.map((obj,i)=>slot==='part'+i?{...obj,prompt:value.split('\nArt direction — ')[0].slice(0,360)}:obj)
+      return patch('Edit object prompt',{fx:{...fx,parts}},{input:true,merge:current().key+slot})
+    }
     const k=({line:'text',duration:'sec',imagePrompt:'prompt'})[id]||id
-    const next=el.type==='number'?+value:el.type==='checkbox'?el.checked:value
+    const next=el.type==='number'?+value:el.type==='checkbox'?el.checked:id==='imagePrompt'?value.split('\nArt direction — ')[0]:value
     patch('Edit '+k,{[k]:next,...(k==='text'?{prompt:''}:{})},{input:true,merge:current().key+k})
   }
   function cancel(){job?.abort();job=null;flow='';if(p.studio?.phase==='planning'){p.studio.phase='paused';storeDraft()}if($('.messages'))messages()}
@@ -837,7 +852,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
   }
   const actions={
     details,editMemory,retryPlan:startDirector,buildMotion:()=>createReel(),continueDraft:()=>createReel(),
-    allPrompts:()=>saveAs(p.scenes.map((s,i)=>'Scene '+(i+1)+'\n'+promptFor(p,s)).join('\n\n'),'image-prompts.txt','text/plain'),
+    allPrompts:()=>saveAs(promptSheet(p),'image-prompts.txt','text/plain'),
     saveMemory:()=>{p.memory=memoryOf(p,$('#directionNote').value);close();storeDraft();messages()},
     clearMemory:()=>{if(job)cancel();delete p.memory;for(const entry of [...p.history,...p.future])for(const step of entry.steps)if(step.meta){delete step.before.memory;delete step.after.memory}close();storeDraft();messages();toast('Memory off for this draft')},
     codeCut:()=>{
