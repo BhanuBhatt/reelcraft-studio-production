@@ -103,7 +103,7 @@ export function makeServer(env=process.env,request=fetch){
     res.setHeader('X-Frame-Options','DENY')
     try{
       requireInput(req.headers.host===host,403)
-      if(req.url==='/preview/api/director'){
+      if(req.url==='/api/director'||req.url==='/preview/api/director'){
         if(req.method==='GET')return json(200,director.capabilities())
         requireInput(req.method==='POST'&&req.headers.origin==='http://'+host&&req.headers['content-type']?.split(';')[0]==='application/json',403)
         const controller=new AbortController()
@@ -111,8 +111,8 @@ export function makeServer(env=process.env,request=fetch){
         return json(200,await director.run(await parseBody(req),controller.signal))
       }
       requireInput(req.method==='GET',405)
-      if(['/','/preview'].includes(req.url))return res.writeHead(302,{Location:'/preview/'}).end()
-      const name=req.url==='/preview/'?'index.html':req.url.match(/^\/preview\/((?:assets\/)?[A-Za-z0-9_.-]+\.[a-z0-9]+)$/)?.[1]
+      if(['/preview','/preview/'].includes(req.url))return res.writeHead(302,{Location:'/'}).end()
+      const name=req.url==='/'?'index.html':req.url.match(/^\/(?:preview\/)?((?:assets\/)?[A-Za-z0-9_.-]+\.[a-z0-9]+)$/)?.[1]
       const ext=name?.split('.').pop()
       requireInput(name&&Object.hasOwn(types,ext),404)
       const buf=await readFile(new URL(name,base))
@@ -125,5 +125,5 @@ export function makeServer(env=process.env,request=fetch){
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const port=Number(process.env.PORT||4178)
-  makeServer().listen(port,'127.0.0.1',()=>console.log('ReelCraft preview at http://127.0.0.1:'+port+'/preview/'))
+  makeServer().listen(port,'127.0.0.1',()=>console.log('ReelCraft Studio at http://127.0.0.1:'+port+'/'))
 }

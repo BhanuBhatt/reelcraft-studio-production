@@ -1,22 +1,28 @@
 import { defineConfig } from "vite";
-import react from "@vitejs/plugin-react";
+
+const legacy = `<!doctype html><meta charset="utf-8"><title>ReelCraft Studio</title>
+<script>location.replace('/' + location.search + location.hash)</script>
+<a href="/">Open ReelCraft Studio</a>`
+
+function legacyLinks(server) {
+  server.middlewares.use((req, res, next) => {
+    if (!/^\\/preview(?:\\/index\\.html|\\/)?(?:\\?|$)/.test(req.url)) return next()
+    res.setHeader("Content-Type", "text/html; charset=utf-8")
+    res.end(legacy)
+  })
+}
 
 export default defineConfig({
-  plugins: [react()],
-  build: {
-    rollupOptions: {
-      output: {
-        manualChunks(id) {
-          if (!id.includes("node_modules")) return;
-          if (id.includes("firebase") || id.includes("@firebase")) return "vendor-firebase";
-          if (id.includes("lucide-react")) return "vendor-icons";
-          if (id.includes("react-dom") || id.includes("/react/") || id.includes("\\react\\") || id.includes("scheduler")) {
-            return "vendor-react";
-          }
-        }
-      }
+  // The Studio modules ship unchanged so exported timelines can serialize their functions.
+  publicDir: "public/preview",
+  plugins: [{
+    name: "studio-legacy-links",
+    configureServer: legacyLinks,
+    configurePreviewServer: legacyLinks,
+    generateBundle() {
+      this.emitFile({ type: "asset", fileName: "preview/index.html", source: legacy })
     }
-  },
+  }],
   server: {
     port: 5173,
     proxy: {
@@ -31,3 +37,4 @@ export default defineConfig({
     }
   }
 });
+

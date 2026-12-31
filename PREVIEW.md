@@ -1,12 +1,12 @@
-# ReelCraft Studio design preview
+# ReelCraft Studio
 
-Run `npm run dev` and open `/preview/`. The interactive design is self-contained in `public/preview` and also works on a static server. The original editor remains at `/`.
+Run `npm run dev` and open `/`. The main app uses the Studio files in `public/preview`. Old `/preview/` links keep their query and scene fragment. Build with `npm run build` and serve `dist`.
 
 Storyboards use browser-local drafts and IndexedDB for media. The app supports individual scene edits, undo/redo, search, scene locks, uploads, a white-background cutout tool, voiceover, SRT, an optional transition sound, self-contained HTML export, and storyboard JSON. JSON is a reference file and does not carry local media. The projects list belongs to one browser profile. Clearing site data removes the drafts. Code-mode attachments are session-only.
 
 ## Director’s cut
 
-Open /preview/#director for a seven-shot example based on an excerpt from the goat script. On a standalone static build use /#director. The sample contains synthesized sound cues and an illustrative image collection. The original recording is not included. Turn on the speaker and press Play to hear the cues.
+Open /#director for a seven-shot example based on an excerpt from the goat script. The sample contains synthesized sound cues and an illustrative image collection. The original recording is not included. Turn on the speaker and press Play to hear the cues.
 
 - In Create, choose Script and paste your own text or an SRT. Idea mode accepts a reviewed outline. For Voiceover, attach an audio file and paste a transcript. With no transcript the editor opens three blank scenes. A recording sets the duration and can move estimated boundaries toward nearby quiet intervals. This does not transcribe speech. Valid SRT takes precedence and preserves gaps. Check for any difference between the last subtitle and the recording.
 - Scenes plays one shot at a time. Looks offers three treatments and preserves the line and its duration. Checks samples rendered frames for media availability, text bounds, and proximity to data and objects. After a change it rechecks only changed shots. Review pacing, image relevance and facts yourself. A layout check cannot guarantee a good creative decision.
@@ -16,13 +16,13 @@ Open /preview/#director for a seven-shot example based on an excerpt from the go
 
 ## Try the scene editor
 
-Open /preview/#studio for a fresh copy of the 12-second goat example. In Director, try “Mala hata do”, then “Scene 2 zoom in aur text yellow kar do”. The sample uses an alternate photograph from the library. Local commands also handle captions, duration, motion, and quoted replacements. Choose Assets to upload a background or overlay, copy the current prompt, or make a transparent PNG. Use the scene menu to change order or duplicate. Search appears on boards with six or more scenes.
+Open /#studio for a fresh copy of the 12-second goat example. In Director, try “Mala hata do”, then “Scene 2 zoom in aur text yellow kar do”. The sample uses an alternate photograph from the library. Local commands also handle captions, duration, motion, and quoted replacements. Choose Assets to upload a background or overlay, copy the current prompt, or make a transparent PNG. Use the scene menu to change order or duplicate. Search appears on boards with six or more scenes.
 
 The editor stores a stable ID for every scene. Only the targeted field changes are applied. Each undo record contains just the affected scene(s) and positions. A pending model reply is discarded if the user edits the project or changes the target scene. The template and command features work without AI. If the browser exposes an already installed LanguageModel, the editor can use it for custom drafts and rewrites. Check and approve model edits before applying. The editor never initiates a model download.
 
 ## Optional private Azure test server
 
-Run `node server/reelcraft-preview.mjs` using Node 22.18+ and open http://127.0.0.1:4178/preview/ on the same computer. The gateway serves the same static preview as the site. Normal static hosting and Vite do not start the gateway. To enable an Azure integration, set these variables in the server process only.
+Run `node server/reelcraft-preview.mjs` using Node 22.18+ and open http://127.0.0.1:4178/ on the same computer. The gateway serves the same static preview as the site. Normal static hosting and Vite do not start the gateway. To enable an Azure integration, set these variables in the server process only.
 
 - AZURE_OPENAI_API_KEY and AZURE_CHAT_URL for text. Use the complete HTTPS chat completions URL, including the API version when required. AZURE_CHAT_DEPLOYMENT sets the model field when required. Use a deployment supporting JSON object responses and max_completion_tokens.
 - ENABLE_PRO_IMAGES=1, AZURE_IMAGE_URL and optionally AZURE_IMAGE_API_KEY and AZURE_IMAGE_DEPLOYMENT enable the private image test. The image key defaults to the text key. Use a GPT Image compatible generations endpoint with PNG base64 responses. The image API receives a prompt and size. It creates a new visual and does not inpaint an existing photograph.
@@ -44,7 +44,7 @@ Large code drafts use IndexedDB with a project-specific key. Smaller drafts rema
 
 ## Motion Lab
 
-Open `/preview/#motion` and choose **Play all** for the 12-scene study. Turn on sound with the speaker button. Each preset has its own temporary edits while the lab is open. Choose **Open in editor** to save the active scene as a local project, or **Edit full reel** during the combined preview to save all twelve. Reloading the lab resets unsaved studies. The download button exports the active preview as standalone HTML.
+Open `/#motion` and choose **Play all** for the 12-scene study. Turn on sound with the speaker button. Each preset has its own temporary edits while the lab is open. Choose **Open in editor** to save the active scene as a local project, or **Edit full reel** during the combined preview to save all twelve. Reloading the lab resets unsaved studies. The download button exports the active preview as standalone HTML.
 
 For a project you already have, choose **Scenes → Motion** on an unlocked scene. Test a look, adjust its settings, then use **Apply to scene**. The original images, wording and length stay in place unless you change those fields yourself. Use Undo in the editor to reverse the edit. The first scene has no incoming transition. The lab can preview individual studies against the preceding study.
 
