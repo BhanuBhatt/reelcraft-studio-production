@@ -6,7 +6,7 @@ const legacy = `<!doctype html><meta charset="utf-8"><title>ReelCraft Studio</ti
 
 function legacyLinks(server) {
   server.middlewares.use((req, res, next) => {
-    if (!/^\\/preview(?:\\/index\\.html|\\/)?(?:\\?|$)/.test(req.url)) return next()
+    if (!/^\/preview(?:\/index\.html|\/)?(?:\?|$)/.test(req.url || "")) return next()
     res.setHeader("Content-Type", "text/html; charset=utf-8")
     res.end(legacy)
   })
