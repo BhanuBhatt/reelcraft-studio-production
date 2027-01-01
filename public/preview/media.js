@@ -3,7 +3,8 @@ const urls=new Map()
 let db
 function database(){
   if(!db)db=new Promise((resolve,reject)=>{
-    const req=indexedDB.open('rc-media',1)
+    const account=document.documentElement.dataset.account
+    const req=indexedDB.open(account?'rc-media:'+account:'rc-media',1)
     req.onupgradeneeded=()=>req.result.createObjectStore('files')
     req.onsuccess=()=>resolve(req.result)
     req.onerror=()=>reject(req.error)

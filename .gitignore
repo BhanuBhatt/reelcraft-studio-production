@@ -17,6 +17,10 @@ exports/
 # Secrets & environment files
 .env
 .env.*
+!.env.example
+.reelcraft/
+*.sqlite
+*.sqlite-*
 *.local
 
 # Third-party downloaded reference pack

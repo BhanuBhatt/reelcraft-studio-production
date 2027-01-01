@@ -1,3 +1,4 @@
+import {motionBatchSize} from './creative.js'
 import {styleShot,choreograph,bindAssets} from './art-direction.js'
 import {localArt} from './local-art.js'
 import {compile,recording,reviewIssues,inspect,planShots,assemble,schedule} from './direction.js'
@@ -189,22 +190,57 @@ export async function respond(p,selected,input,signal,charge){
   return {index:i,reply:answer.reply,ops:operations(p,next),custom}
 }
 export const approval=isApproval
-export async function buildMotion(p,indices,signal,charge,progress){
-  let next={...p,scenes:p.scenes.slice()},failed=false
-  const selected=indices.filter(i=>{
-    const s=p.scenes[i]
-    return s?.concept&&s.fx?.renderedConcept!==s.concept&&!s.locked&&s.sec>.6&&(!s.fx.action||['None','Layers'].includes(s.fx.action))&&(!s.fx.chart||s.fx.chart==='None')
-  }).slice(0,3)
-  if(selected.length&&ai()){
-    progress('Animating '+selected.length+' hero shot'+(selected.length===1?'':'s')+'…')
+export function motionBatches(p,indices){
+  const selected=[...new Set(indices)].filter(i=>{
+    const s=p.scenes[i],fx=s?.fx||{}
+    return s?.concept&&(!fx.clip||fx.renderedConcept!==s.concept)&&!s.locked&&s.sec>.6&&
+      (!fx.action||['None','Layers'].includes(fx.action))&&(!fx.chart||fx.chart==='None')
+  }).sort((a,b)=>a-b)
+  const batches=[]
+  for(let i=0;i<selected.length;i+=motionBatchSize)batches.push(selected.slice(i,i+motionBatchSize))
+  return batches
+}
+
+function motionBrief(p,batch){
+  const adjacent=i=>{
+    const scene=p.scenes[i]
+    return scene?short(scene.concept||scene.text,140):'Timeline boundary'
+  }
+  const notes=batch.map(i=>({
+    id:i+1,previous:batch.includes(i-1)?'See prior shot':adjacent(i-1),
+    next:batch.includes(i+1)?'See following shot':adjacent(i+1)
+  }))
+  return 'Build the approved concepts with independently timed motion. Adjacent shot notes (context only): '+JSON.stringify(notes)
+}
+
+// Stop on a failed batch. Keep validated clips and never retry a billable call automatically.
+export async function generateMotion(p,batches,signal,progress,send){
+  const next={...p,scenes:p.scenes.slice()}
+  let generated=0
+  for(const [n,batch] of batches.entries()){
+    signal.throwIfAborted()
+    progress('Animating scenes '+batch.map(i=>i+1).join(', ')+' (batch '+(n+1)+' of '+batches.length+')')
+    let result
     try{
-      const result=await request(p,'animate',selected,'Build the approved visual concepts using precise, independently timed motion.',signal,charge)
-      for(const {id,...clip} of result.clips){
-        const s=next.scenes[id-1]
-        next.scenes[id-1]={...s,fx:{...s.fx,clip,renderedConcept:s.concept}}
-      }
-    }catch(e){signal.throwIfAborted();failed=true}
-  }else if(selected.length)failed=true
+      result=await send(batch,motionBrief(p,batch))
+    }catch(error){
+      signal.throwIfAborted()
+      return {next,generated,failed:batch,pending:batches.slice(n+1).flat(),reason:error.message}
+    }
+    signal.throwIfAborted()
+    for(const {id,...clip} of result.clips){
+      const s=p.scenes[id-1]
+      next.scenes[id-1]={...s,fx:{...s.fx,clip,renderedConcept:s.concept}}
+      generated++
+    }
+  }
+  return {next,generated,failed:[],pending:[]}
+}
+
+export async function buildMotion(p,indices,signal,charge,progress){
+  const batches=motionBatches(p,indices)
+  const {next,...report}=await generateMotion(p,batches,signal,progress,
+    (batch,brief)=>request(p,'animate',batch,brief,signal,charge))
   progress('Checking timing and layout…')
   const partial=indices.length<p.scenes.length
   const changed=partial?new Set(indices):null
@@ -213,7 +249,7 @@ export async function buildMotion(p,indices,signal,charge,progress){
   checked.scenes=checked.scenes.map((s,k)=>p.scenes[k].locked||!indices.includes(k)?p.scenes[k]:s)
   const ops=operations(p,checked)
   ops.push({meta:{direction:checked.direction,studio:{...p.studio,phase:'ready'}}})
-  return {ops,failed}
+  return {ops,...report}
 }
 export function summary(p){
   const spokenScenes=p.scenes.filter(s=>s.text)

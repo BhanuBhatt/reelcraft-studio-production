@@ -44,13 +44,13 @@ export const directorRules=[
   'prompt is a precise single camera setup for a background, <=240 chars. Specify environment, framing, depth, perspective, visual focus and action space. For moving parts omit those objects from the plate. Style and isolation rules are appended locally. Do not bake text into images. Photo only for a photographic scene. Counter only for one spoken number. Use Cut for the first shot.',
   'Prefer a distinct empty background prompt plus parts whenever the narration calls for a real moving subject. A Cutout always requires parts. Use only actual stock matches. Compose split panels as the left and right half of one continuous view, stamp parts in paper-then-seal order. Use no parts for Dust.',
   'Optional rig '+rigs.join('/')+'. Layers=free choreography; Balance=two opposing objects (left then right); Grid=fill exactly one spoken integer 1..200, one repeated object; Stamp=impact on a card; Split=two panels open; Drop=gravity/contact; Dust=atmosphere. Choose only when it expresses the story. For objects use parts:[{"name":"short object label","prompt":"appearance, orientation, pose, complete silhouette"}] up to two in back-to-front order. Optional stock only for an exact match: '+stock.join(', ')+'. To change one object prompt in chat give partEdit:{"index":0,"prompt":"..."} using zero-based slot; retain choreography. Never claim a prompt replaces pixels.',
-  'concept is an optional bespoke GSAP brief (<=300 chars) including staging, trigger, reaction and end pose. Prefer one for short reels, at most three per reel. Use Layers with parts for custom asset choreography. For other rigs use the built-in motion alone. Include concept when explicitly asked for custom motion. Avoid narration duplication. Settings '+JSON.stringify(catalogue)
+  'Plan motion for every shot. For each shot without a purposeful built-in rig or counter, supply a bespoke GSAP concept (<=300 chars): staging, spoken trigger, reaction and end pose leading into the next shot. Use Layers with parts for custom asset choreography. For other rigs use the built-in motion alone. Include concept when explicitly asked for custom motion. Avoid narration duplication. Settings '+JSON.stringify(catalogue)
 ].join('\n')
 export const codeRules=[
   'Original motion design only. Return JSON {"clips":[{"id":1,"html":"...","css":"...","js":"...","tracks":[{"slot":0,"keys":[[0,30,40,40,0,1],[1,50,38,55,-5,1]]}]}]}. One clip per supplied id. No markdown. Honor bible, supplied aspect, shot duration, visual metaphor and free vertical band.',
   'html is a fragment inside transparent #art behind captions. css is plain CSS. js is a function body with root, gsap, paused tl, D seconds, accent. Use root.querySelector and tl.set/fromTo/to at explicit absolute times in 0..D, including initial state. Size with cqw/cqh or percentages. Allow reverse scrubbing. No timers, autonomous animations, loops, randomness, network, navigation, media, handlers, imports, URLs or scripts. Aim under 3000 chars per field.',
   'The host composites real parts below your transparent art. Do not redraw them. For each supplied part send one independent track by zero-based slot. Each key is [normalizedTime,centerX%,centerY%,width%,rotationDegrees,opacity], 2-8 keys, increasing from 0 to 1, x 0..100, y 0..68, width 5..100, rotation -360..360, opacity 0..1. Ease between poses is smooth. Anchor contact, recoil and settle with distinct times. No tracks without parts. Track-only clips may omit html/css/js.',
-  'Use CSS and inline SVG for original mechanical detail, linework, light, masks, depth and data. Keep real subjects in image slots. Show a composed first frame. Make one change cause another. End with a readable payoff. Avoid fake numbers, labels duplicating narration, generic UI and filler.'
+  'Use CSS and inline SVG for original mechanical detail, linework, light, masks, depth and data. Keep real subjects in image slots. Show a composed first frame. Make one change cause another. End with a readable payoff. Match the previous exit and next entrance using screen direction, scale or visual motif. Adjacent shot notes are context only. Avoid fake numbers, labels duplicating narration, generic UI and filler.'
 ].join('\n')
 
 // Small, independently editable craft notes. Include only applicable notes per request.
@@ -68,11 +68,13 @@ export function rulesFor(input){
 }
 function check(ok){if(!ok)throw Error('The director returned an incomplete edit. Your draft is intact.')}
 const string=(v,max)=>typeof v==='string'&&v.length<=max
+export const motionBatchSize=3
 export function cleanTurn(input){
   check(input&&['plan','idea','chat','clarify','animate'].includes(input.mode)&&['9:16','16:9','1:1'].includes(input.ratio))
   const {mode,ratio,shots,instruction='',memory='',recent=[],style='',duration}=input
   check(string(instruction,8000)&&string(memory,400)&&string(style,80)&&Array.isArray(recent)&&recent.length<=4&&recent.every(x=>string(x,360)))
-  check(Array.isArray(shots)&&shots.length<=(mode==='animate'?3:20))
+  check(Array.isArray(shots)&&shots.length<=(mode==='animate'?motionBatchSize:20))
+  if(mode==='animate')check(shots.length>0)
   const ids=new Set()
   const clean=shots.map(s=>{
     check(s&&Number.isInteger(s.id)&&s.id>0&&!ids.has(s.id)&&string(s.text,1400)&&Number.isFinite(s.sec)&&s.sec>0)
@@ -101,7 +103,7 @@ export function cleanResult(raw,input){
       const id=idOf(c)
       const slots=new Set(),parts=input.shots.find(s=>s.id===id).parts||[]
       const tracks=c.tracks??[]
-      check(Array.isArray(tracks)&&tracks.length<=parts.length)
+      check(Array.isArray(tracks)&&tracks.length===parts.length)
       for(const t of tracks){
         check(t&&Number.isInteger(t.slot)&&parts[t.slot]&&!slots.has(t.slot))
         slots.add(t.slot)
@@ -117,7 +119,8 @@ export function cleanResult(raw,input){
       }
       const motion=tracks.map(({slot,keys})=>({slot,keys}))
       if(tracks.length&&!c.html&&!c.css&&!c.js)return {id,tracks:motion}
-      check([c.html,c.css,c.js].every(v=>string(v,4800))&&c.html.trim()&&/\btl\s*\./.test(c.js))
+      const fields=[c.html,c.css,c.js]
+      check(fields.every(v=>string(v,9600))&&fields.join('').length<=14400&&c.html.trim()&&/\btl\s*\./.test(c.js))
       check(!/<(?:script|iframe|object|embed|link|meta|base|form|video|audio|foreignObject)\b|\son\w+\s*=|<\/(?:script|style)|@import|(?:src|href)\s*=/i.test(c.html+c.css))
       check(!/<\/script|\b(?:top|parent|opener|window|location|document\.cookie|fetch|import|postMessage|XMLHttpRequest|eval|Function|setTimeout|setInterval|requestAnimationFrame|while|for|Worker|WebSocket|localStorage|indexedDB)\b|repeat\s*:\s*-/.test(c.js))
       return {id,tracks:motion,html:c.html,css:c.css,js:c.js}

@@ -1,4 +1,5 @@
 import {cleanTurn,cleanResult,rulesFor} from '../public/preview/creative.js'
+import {compileFunction} from 'node:vm'
 
 export function createCreativeAPI(env,request=fetch){
   const key=env.AZURE_OPENAI_API_KEY
@@ -50,7 +51,14 @@ export function createCreativeAPI(env,request=fetch){
     const tokensIn=rate(usage?.prompt_tokens),tokensOut=rate(usage?.completion_tokens)
     const usd=[a,b,tokensIn,tokensOut].includes(null)?null:(tokensIn*a+tokensOut*b)/1e6
     const meter={kind:input.mode,tokensIn,tokensOut,usd}
-    try{return {answer:cleanResult(JSON.parse(response.choices[0].message.content),input),meter}}
+    try{
+      const answer=cleanResult(JSON.parse(response.choices[0].message.content),input)
+      // Parse the same function body the player expects. Never run model code on the server.
+      if(code)for(const clip of answer.clips){
+        if(clip.js)compileFunction(clip.js,['root','tl','gsap','D','accent'])
+      }
+      return {answer,meter}
+    }
     catch{return {error:'invalid_response',meter}}
   }
   return {capabilities,run}

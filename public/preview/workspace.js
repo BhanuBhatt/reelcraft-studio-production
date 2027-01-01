@@ -1,4 +1,4 @@
-import {approval,buildMotion,initialPlan,meter,respond,summary} from './director-plan.js'
+import {approval,buildMotion,initialPlan,meter,motionBatches,respond,summary} from './director-plan.js'
 import {shotIndex} from './plan-engine.js'
 import {effect,locate} from './motion.js'
 import {memoryOf} from './plan-engine.js'
@@ -320,16 +320,25 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     if(job)return
     if(!indices&&$('#instruction').value.trim())return toast('Send or clear the pending message first.')
     const first=!indices
-    pause()
     const shots=indices||p.scenes.map((_,i)=>i)
+    const batches=motionBatches(p,shots)
+    const requestNote=document.documentElement.dataset.account?' local model requests?':' cloud requests? Provider charges may apply.'
+    if(features().text&&batches.length&&!confirm('Generate motion for '+batches.flat().length+' scenes using up to '+batches.length+requestNote))return
+    pause()
     await task('Preparing the timeline…',async(signal,billing,progress)=>{
       const result=await buildMotion(p,shots,signal,billing,progress)
       return ()=>{
         if(!change(first?'Build approved reel':'Animate scene',result.ops))return
         jump(shots[0]||0)
         const warnings=p.direction.notes?.length||0
-        say((result.failed?'Custom motion unavailable. Kept the editable draft.':first?'Reel ready.':'Motion updated.')+(warnings?' Review '+warnings+' layout note'+(warnings===1?'':'s')+' in Project details.':''),{status:true})
-        if(first&&!document.hidden)play()
+        const numbers=list=>list.map(i=>i+1).join(', ')
+        const retry=[...result.failed,...result.pending]
+        let message=result.generated?'Generated custom motion for '+result.generated+' scene(s).':'No new custom motion generated.'
+        if(result.failed.length)message+=' Failed scenes: '+numbers(result.failed)+'. '+result.reason
+        if(result.pending.length)message+=' Not attempted: '+numbers(result.pending)+'.'
+        if(warnings)message+=' Review '+warnings+' layout note'+(warnings===1?'':'s')+' in Project details.'
+        say(message,{status:true,...(retry.length?{action:'retryMotion',label:'Retry unfinished motion',value:retry.map(i=>p.scenes[i].key).join(',')}:{})})
+        if(first&&!retry.length&&!document.hidden)play()
       }
     })
   }
@@ -852,6 +861,16 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
   }
   const actions={
     details,editMemory,retryPlan:startDirector,buildMotion:()=>createReel(),continueDraft:()=>createReel(),
+    retryMotion:async value=>{
+      if(job)return
+      const owner=p,keys=new Set(value.split(','))
+      await discover()
+      if(owner!==p||job||!$('.desk'))return
+      const indices=p.scenes.flatMap((s,i)=>keys.has(String(s.key))?[i]:[])
+      const targets=motionBatches(p,indices).flat()
+      if(!targets.length)return toast('No unfinished, unlocked shots remain.')
+      return createReel(targets)
+    },
     allPrompts:()=>saveAs(promptSheet(p),'image-prompts.txt','text/plain'),
     saveMemory:()=>{p.memory=memoryOf(p,$('#directionNote').value);close();storeDraft();messages()},
     clearMemory:()=>{if(job)cancel();delete p.memory;for(const entry of [...p.history,...p.future])for(const step of entry.steps)if(step.meta){delete step.before.memory;delete step.after.memory}close();storeDraft();messages();toast('Memory off for this draft')},

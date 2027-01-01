@@ -16,7 +16,11 @@ export async function discover(){
 }
 export const features=()=>capability
 async function post(payload,signal){
-  const r=await fetch('./api/director',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal})
+  const headers={'Content-Type':'application/json'}
+  const account=globalThis.document?.documentElement?.dataset.account
+  if(account)headers['X-ReelCraft-User']=account
+  const r=await fetch('./api/director',{method:'POST',headers,body:JSON.stringify(payload),signal})
+  if(r.status===401||account&&r.status===403)throw Error('Your session changed. Reopen the studio to sign in.')
   if(r.status===429)throw Error('The generation limit has been reached. You can keep editing manually.')
   if(!r.ok)throw Error('The generation service could not finish. Your scene is unchanged.')
   return r.json()

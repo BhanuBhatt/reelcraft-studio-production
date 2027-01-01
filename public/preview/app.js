@@ -11,14 +11,17 @@ import { workspace } from './workspace.js'
 const $=s=>document.querySelector(s)
 const main=$('#main'), dlg=$('#dialog')
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
-const read=(name,fallback)=>{try{return JSON.parse(localStorage.getItem('rc-preview:'+name))??fallback}catch{return fallback}}
+const {account,member}=document.documentElement.dataset
+const storageKey=account?'rc-member:'+account+':':'rc-preview:'
+const avatar=member?esc(member[0].toUpperCase()):'B'
+const read=(name,fallback)=>{try{return JSON.parse(localStorage.getItem(storageKey+name))??fallback}catch{return fallback}}
 function save(name,data){
   if(name==='projects')data=data.map(project=>{
     if(!project.storedSource||project.kind!=='code')return project
     const {code,...metadata}=project
     return metadata
   })
-  try{localStorage.setItem('rc-preview:'+name,JSON.stringify(data))}catch{toast('Storage full. Changes stay in this tab only.')}}
+  try{localStorage.setItem(storageKey+name,JSON.stringify(data))}catch{toast('Storage full. Changes stay in this tab only.')}}
 const state={mode:'Idea', draft:{Idea:'',Script:'',Code:''},ratio:'9:16',duration:'Auto',style:0,category:'All',query:'',example:-1,first:0,voice:null,
   stars:read('stars',[]),projects:read('projects',[]),brand:read('brand',{name:'',color:'#ff5a27',font:'Bebas Neue'}),media:{},project:null}
 const time=secs=>String(Math.floor(secs/60)).padStart(2,'0')+':'+String(Math.floor(secs%60)).padStart(2,'0')
@@ -44,7 +47,7 @@ function close(){if(dlg.open)dlg.close()}
 dlg.addEventListener('click',e=>{if(e.target===dlg){const r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close()}})
 function shell(){
   $('#header').innerHTML=`<div class="navwrap">${logo}<nav>${links()}</nav><div class="actions"><a class="upgrade" href="#pricing">${I('crown',17)} Upgrade</a>
-    ${action('profile','B','avatar','','Workspace menu')}${ic('menu','menu','Navigation','','mobileOnly')}</div></div>`
+    ${action('profile',avatar,'avatar','','Workspace menu')}${ic('menu','menu','Navigation','','mobileOnly')}</div></div>`
 }
 const decor=`<div class="decoration" aria-hidden="true">
   <img class="cam" alt="" src="assets/camera.webp"><img class="bust" alt="" src="assets/statue.webp">
@@ -217,7 +220,28 @@ function render(){
 }
 const actions={
   menu:()=>modal('ReelCraft Studio',`<div class="menu">${links()}${brandButton()}</div>`),
-  profile:()=>modal('Your workspace',`<div class="menu"><div class="profile"><span class="avatar">B</span><div><b>Bhanu</b><small>Free plan · Local preview</small></div></div><a href="#projects">${I('folder')}My projects</a>${brandButton()}<a href="#pricing">${I('crown')}Compare plans</a></div>`),
+  profile:async()=>{
+    modal('Your workspace',`<div class="menu"><div class="profile"><span class="avatar">${avatar}</span>
+      <div><b>${esc(member||'Bhanu')}</b><small id="accountUsage">${account?'Checking usage…':'Free plan · Local preview'}</small></div></div>
+      <a href="#projects">${I('folder')}My projects</a>${brandButton()}<a href="#pricing">${I('crown')}Compare plans</a>
+      ${account?action('signOut','Sign out','ghost'):''}</div>`)
+    if(!account)return
+    const label=$('#accountUsage')
+    try{
+      const response=await fetch('/api/usage')
+      if(!response.ok)throw Error()
+      const stats=await response.json()
+      label.textContent=stats.today+' / '+stats.dailyLimit+' requests today (UTC) · '+(stats.tokensIn+stats.tokensOut).toLocaleString()+' reported tokens all time'
+    }catch{label.textContent='Usage unavailable. Check your session.'}
+  },
+  signOut:async()=>{
+    try{
+      const response=await fetch('/api/logout',{method:'POST'})
+      if(!response.ok&&response.status!==401)throw Error()
+      try{localStorage.setItem('rc-logout',crypto.randomUUID())}catch{}
+      location.replace('/')
+    }catch{toast('Sign out failed. Please retry.')}
+  },
   close,brand,saveBrand:()=>{state.brand={name:$('#brandName').value.trim(),font:$('#brandFont').value,color:$('#brandColor').value};save('brand',state.brand);close();toast('Brand kit saved for new reels')},
   mode:v=>{state.mode=v;composer();$('#prompt')?.focus({preventScroll:true})},
   style:stylesModal,selectStyle:v=>{state.style=+v;state.custom=null;close();composer()},
@@ -264,5 +288,9 @@ document.addEventListener('keydown',e=>{
   if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&e.target.id==='code'){e.preventDefault();studio.actions.runCode()}
   if(e.code==='Space'&&e.target===document.body&&page()==='studio'&&!dlg.open){e.preventDefault();studio.actions.play()}
 })
+if(account){
+  window.addEventListener('storage',e=>{if(e.key==='rc-logout')location.replace('/')})
+  window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
+}
 window.addEventListener('hashchange',render)
 render()
