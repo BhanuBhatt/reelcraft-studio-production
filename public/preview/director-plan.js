@@ -82,7 +82,7 @@ function applyArt(s,o,i){
     direction:{...s.direction,...(o.reason?{reason:o.reason}:{}),...(o.look==='Headline'&&fx.plate==='Ink'?{look:'Headline'}:{})}}
   return bindAssets(choreograph(shot,o))
 }
-function makePlan(p,answer,idea){
+export function makePlan(p,answer,idea){
   const byId=new Map(answer.shots.map(o=>[o.id,o]))
   const lines=idea?answer.shots.map(o=>o.text):p.scenes.map(s=>s.text)
   const options={name:p.name,brand:p.brand,style:p.direction.style,ratio:p.ratio,length:p.studio.length,theme:p.studio.theme,engine:features().text?'AI':'On-device AI'}
@@ -163,6 +163,7 @@ export async function respond(p,selected,input,signal,charge){
   const broad=/\b(?:all scenes|entire|whole|overall|storyboard|full script|puri|poori|saare|sare|sabhi|sab scenes|whole reel|entire reel|reel-wide|project-wide|global)\b/i.test(input)
   const targets=broad?spoken(p).slice(0,20):[i]
   const answer=await request(p,'chat',targets,input,signal,charge)
+  if(answer.proposal)return {proposal:answer.proposal,reply:answer.reply}
   let next=p
   const restyle=broad||(!/\b(scene|shot|hook|intro|outro)\b/i.test(input)&&/theme|style|palette|look|aesthetic|visual direction/i.test(input))
   if(answer.bible&&restyle){

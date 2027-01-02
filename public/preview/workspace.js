@@ -1,4 +1,5 @@
 import {approval,buildMotion,initialPlan,meter,motionBatches,respond,summary} from './director-plan.js'
+import {looksLikeScript} from './planning.js'
 import {shotIndex} from './plan-engine.js'
 import {effect,locate} from './motion.js'
 import {memoryOf} from './plan-engine.js'
@@ -14,7 +15,7 @@ import { art,file,cueCrossed } from './motion.js'
 import { player,poster,standalone,stageCSS,playSFX } from './render.js'
 import { discover,features,generateImage } from './director.js'
 
-export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic,toast,time,save,logo}){
+export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic,toast,time,save,logo,reviewScript}){
   const style=document.createElement('style')
   style.textContent=stageCSS
   document.head.append(style)
@@ -77,6 +78,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     cutout=null
     document.body.classList.remove('focus-stage')
   }
+  let buildOnOpen
   async function create(t,options={}){
     const epoch=editorEpoch
     const next=options.project||upgrade(newProject(t,{ratio:state.ratio,...options},state.brand))
@@ -87,7 +89,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
       }catch{toast('Audio storage unavailable. Try importing from Audio.')}
     }
     if(editorEpoch!==epoch)return
-    p=next;storeDraft();openProject(p.id)
+    p=next;buildOnOpen=options.build?p.id:null;storeDraft();openProject(p.id)
   }
   async function render(){
     const id=location.hash.split('/')[1]
@@ -132,7 +134,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
             <div class="director-controls"></div>
             <form id="askForm">
               <div class="scope"></div>
-              <textarea id="instruction" rows="2" maxlength="1600" aria-label="Ask the director" placeholder="Describe a change…"></textarea>
+              <textarea id="instruction" rows="2" maxlength="60000" aria-label="Ask the director" placeholder="Describe a change…"></textarea>
               <div class="send-row"><small id="provider"></small>${action('send',I('send',18),'send','','Send edit')}</div>
             </form></div>
         </aside>
@@ -168,7 +170,13 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
       setupAudio()
       paint();drawTracks();renderPanel();scope()
     }).catch(()=>toast('Some local media could not be loaded.'))
-    if(p.studio?.phase==='new')void startDirector()
+    const build=buildOnOpen===p.id
+    buildOnOpen=null
+    if(build&&motionBatches(p,p.scenes.map((_,i)=>i)).length){
+      p.studio.phase='plan'
+      messages()
+      if(features().text||features().local)void createReel()
+    }else if(p.studio?.phase==='new')void startDirector()
     else discover().then(()=>{if(isHere(n)){provider();if(panel==='Assets')renderPanel()}})
   }
   function provider(){
@@ -346,7 +354,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     pause()
     const refs=state.projects.filter(v=>v.id!==p.id&&v.kind!=='code'&&v.scenes?.length)
     const usage=p.usage||{}
-    const cost=usage.unknown?'Partial · $'+(usage.usd||0).toFixed(5)+' known, '+usage.unknown+' unpriced':'$'+(usage.usd||0).toFixed(5)
+    const cost=!usage.requests?'No AI requests':usage.unknown?'Partial · $'+(usage.usd||0).toFixed(5)+' known, '+usage.unknown+' unpriced':'$'+(usage.usd||0).toFixed(5)
     const reports=[...new Set((p.direction?.notes||[]).map(n=>'Scene '+(n.i+1)+' · '+n.message))]
     modal('Project details','<div class="rc-info"><p>Estimated API cost <b>'+cost+'</b></p><small>'+Number(usage.requests||0)+' requests · '+Number(usage.input||0)+' input / '+Number(usage.output||0)+' output tokens · '+Number(usage.images||0)+' images</small>'+
       (p.direction?action('editMemory',I('history',14)+'Project memory · '+(p.memory?'On':'Off'),'textbtn'):'')+
@@ -695,10 +703,27 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
   }
 
 
-  async function send(value){
+  function offerScript(text,canEdit=false){
+    modal('Review as a new reel?',
+      '<p>Your current timeline, uploads and timing will stay in this project. Review the new script with Director before building a separate reel.</p>'+
+      action('reviewScript','Review new script','primary full')+
+      (canEdit?action('editCurrent','Send as an edit to this reel','outline full'):action('close','Keep editing','outline full')))
+    if(canEdit)$('[data-action=editCurrent]').onclick=()=>{
+      close()
+      send(text,true)
+    }
+    $('[data-action=reviewScript]').onclick=()=>{
+      close()
+      reviewScript(text,{brand:{...p.brand},style:p.direction?.style||'Auto style',ratio:p.ratio})
+    }
+  }
+  async function send(value,asEdit=false){
     pause()
     const field=$('#instruction'),input=(value||field.value).trim()
     if(!input||job)return
+    if(!asEdit&&looksLikeScript(input)){
+      return offerScript(input,input.length<=8000)
+    }
     field.value=''
     say(input,{user:true})
     if(/^(undo|redo)$/i.test(input))return history(/^redo$/i.test(input))
@@ -718,6 +743,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
       const result=await respond(p,selected,input,signal,billing)
       return ()=>{
         if(selected!==at)return say('Selection changed. Kept the current shot.',{status:true})
+        if(result.proposal)return offerScript(result.proposal.join('\n'))
         if(result.phase)return applyPlan(result)
         if(result.ops?.length){
           const dest=result.index??at

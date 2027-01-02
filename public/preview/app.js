@@ -1,8 +1,8 @@
-import {createDraft} from './director-plan.js'
-import {splitScript,demoScript} from './direction.js'
+import {directorChat} from './director-chat.js'
+import {looksLikeScript} from './planning.js'
+import {demoScript} from './direction.js'
 import { icon as I } from './icons.js'
 import { library, styles, topics, plans, faq } from './library.js'
-import { fromSRT } from './project.js'
 import { clearProject,source,restore } from './media.js'
 import { poster } from './render.js'
 import { openLab } from './motion-lab.js'
@@ -48,7 +48,9 @@ function modal(title,html,cls=''){
 function close(){if(dlg.open)dlg.close()}
 dlg.addEventListener('click',e=>{if(e.target===dlg){const r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close()}})
 function shell(){
-  $('#header').innerHTML=`<div class="navwrap">${logo}<nav>${links()}</nav><div class="actions"><a class="upgrade" href="#pricing">${I('crown',17)} Upgrade</a>
+  const accountAction=isCloudMode()&&!getCloudUser()?action('cloudSignIn','Sign in','upgrade'):
+    '<a class="upgrade" href="#pricing">'+I('crown',17)+' Upgrade</a>'
+  $('#header').innerHTML=`<div class="navwrap">${logo}<nav>${links()}</nav><div class="actions">${accountAction}
     ${action('profile',avatar(),'avatar','','Workspace menu')}${ic('menu','menu','Navigation','','mobileOnly')}</div></div>`
 }
 const decor=`<div class="decoration" aria-hidden="true">
@@ -67,13 +69,13 @@ function composer(){
     <div class="inputarea">${mode==='Voiceover'?voice?
     `<div class="audio-row">${I('sound',22)}<b>${esc(voice.name)}</b><audio src="${voice.url}" controls></audio>${ic('removeVoice','close','Remove voiceover')}</div><textarea id="voiceScript" placeholder="Paste your transcript or SRT for timing…" aria-label="Transcript or subtitles" maxlength="60000">${esc(draft.Script)}</textarea>`:
     action('voice',I('upload')+' Drop a voiceover here or <strong>choose audio</strong>','dropzone'):
-    `<textarea id="prompt" ${mode==='Code'?'':'maxlength="60000"'} aria-label="${mode}" placeholder="${{Idea:"Describe your reel idea or paste a topic...",Script:'Paste your script here, in any language...',Code:'Paste your HTML and GSAP animation code...'}[mode]}" class="${mode==='Code'?'mono':''}">${esc(draft[mode])}</textarea>`}</div>
+    `<textarea id="prompt" ${mode==='Code'?'':'maxlength="60000"'} aria-label="${mode}" placeholder="${{Idea:"What’s your reel about? Share an idea or paste a script…",Script:'Paste your script here, in any language...',Code:'Paste your HTML and GSAP animation code...'}[mode]}" class="${mode==='Code'?'mono':''}">${esc(draft[mode])}</textarea>`}</div>
     <div class="tools"><div class="options">
     ${ic('attach','plus','Attach file','','attach')}
     ${mode==='Code'?'':action('style',`<span class="style-swatch" ${style?'style="background-image:url('+library[style===4?4:style-1].src+')"':''}></span><span>${styles[style]}</span>${I('down',14)}`,'choice stylechoice')}
     ${action('choose',I(({'9:16':'phone','1:1':'square','16:9':'wide'})[ratio],16)+ratio+I('down',14),'choice','ratio')}
     ${mode==='Code'?'':action('choose',I('clock',16)+duration+I('down',14),'choice','duration')}</div>
-    ${action('generate',I(mode==='Code'?'code':'sparkle',19)+`<span>${mode==='Code'?'Open editor':'Start creating'}</span>`,'primary generate')}</div>`
+    ${action('generate',I(mode==='Code'?'code':'sparkle',19)+`<span>${mode==='Code'?'Open editor':'Start with Director'}</span>`,'primary generate')}</div>`
   $('#examples').innerHTML=mode==='Voiceover'?'MP3, M4A or WAV · Audio stays on your device':mode==='Code'?'HTML + GSAP · Only run code you trust':action('example',I('shuffle',16)+'Try an example','textbtn')+'<a class="ml-mobile-link" href="#motion">'+I('layers',16)+' Motion Lab</a>'
 
 }
@@ -90,7 +92,7 @@ function featured(){
 }
 function home(){
   main.innerHTML=`<section class="hero">${decor}<div class="hero-content">${h1}
-    <p>Start with a script, voiceover or code.</p>
+    <p>Plan your shots with AI, then edit every detail.</p>
     <div id="composer"></div><div id="examples"></div></div></section>
     <section class="container shelf"><div class="row heading"><h2>Featured templates</h2>
     <div class="row"><a class="see" href="#templates">View all</a>
@@ -171,9 +173,7 @@ function addVoice(file){
   if(page()==='studio')return studio.useVoice(voice)
   state.mode='Voiceover';state.voice=voice;composer()
 }
-let creating=false
-async function generate(){
-  if(creating)return
+function generate(){
   const {mode,voice,draft,ratio,brand,style,duration}=state
   const text=(mode==='Voiceover'?draft.Script:draft[mode])?.trim()||''
   if(mode==='Voiceover'&&!voice)return $('#audio').click()
@@ -182,32 +182,29 @@ async function generate(){
     return toast(mode==='Voiceover'?'Add your transcript or subtitles.':mode==='Code'?'Paste your HTML first.':'Start with a topic or script.')
   }
   if(mode==='Code')return studio.createCode(draft.Code)
-  const timed=mode!=='Idea'?fromSRT(text):null
-  if(mode!=='Idea'&&text.includes('-->')&&!timed)return toast('Check the subtitle timestamps.')
   const example=mode==='Idea'?library[topics.indexOf(text)]:null
-  const button=$('.generate'),label=button.innerHTML
-  creating=true;button.disabled=true;button.textContent='Opening…'
-  try{
-    const input={name:mode==='Voiceover'?voice.name:(timed?.lines.find(Boolean)||text).slice(0,70),ratio,brand:{...brand},style:styles[style],
-      lines:timed?.lines||example?.lines||splitScript(text),times:timed?.times||undefined,
-      topic:mode==='Idea'&&!example?text:'',theme:state.custom||example?.id||'',
-      length:duration==='Auto'?undefined:parseInt(duration),voice:mode==='Voiceover'?voice:null}
-    const project=await createDraft(input)
-    if(!button.isConnected)return
-    state.custom=null
-    await studio.create(null,{project,voice:input.voice})
-  }catch(e){toast(e.message)}
-  finally{creating=false;button.disabled=false;button.innerHTML=label}
+  chat.start(example?.lines.join('\n')||text,{
+    ratio,brand:{...brand},style:styles[style],theme:state.custom||example?.id||'',
+    length:duration==='Auto'?undefined:parseInt(duration),voice:mode==='Voiceover'?voice:null
+  },mode!=='Idea'||!!example||looksLikeScript(text))
+  state.custom=null
 }
-const studio=workspace({$,I,esc,state,main,data,library,modal,close,action,ic,toast,time,save,logo})
+const studio=workspace({$,I,esc,state,main,data,library,modal,close,action,ic,toast,time,save,logo,
+  reviewScript:(text,opts)=>chat.start(text,opts,true)})
+const chat=directorChat({main,$,I,esc,action,logo,avatar,toast,create:studio.create})
 let disposeLab
 function render(){
   disposeLab?.();disposeLab=null
-  close();studio.leave()
+  close();studio.leave();chat.leave()
   const route=page()
   document.body.className='on-'+route
   document.title=({'create':'Create a reel','templates':'Templates','pricing':'Pricing','projects':'My projects','studio':'Editor'}[route]||'Create')+' · ReelCraft Studio'
   shell()
+  if(location.hash==='#director/chat'){
+    document.title='AI Director · ReelCraft Studio'
+    chat.mount()
+    return
+  }
   if(route==='director'||route==='plan'){
     if(location.hash==='#director'){state.mode='Script';state.draft.Script=demoScript}
     location.replace('#create');return
@@ -255,7 +252,7 @@ const actions={
     try{
       await signInWithGoogle()
       await discover()
-      close();shell();toast('Signed in with Google')
+      close();shell();chat.status();toast('Signed in with Google')
     }catch(e){
       toast(e?.code==='auth/popup-closed-by-user'?'Sign-in cancelled.':'Google sign-in failed. Check popup blocker and authorized domain.')
     }
@@ -264,7 +261,7 @@ const actions={
     try{
       await signOutCloud()
       await discover()
-      close();shell();toast('Signed out')
+      close();shell();chat.status();toast('Signed out')
     }catch{toast('Sign out failed. Please retry.')}
   },
   signOut:async()=>{
@@ -291,7 +288,7 @@ const actions={
   remix:v=>{close();studio.create(data(v),{length:data(v).length,ratio:'9:16'})},
   delProject:v=>modal('Delete this draft?',`<p>This removes the saved storyboard from this browser.</p>${action('deleteDraft','Delete draft','primary full',v)}`),
   deleteDraft:v=>{clearProject(v).catch(()=>{});state.projects=state.projects.filter(p=>p.id!==v);save('projects',state.projects);close();projects()},
-  plan,generate,...studio.actions
+  plan,generate,...studio.actions,...chat.actions
 }
 document.addEventListener('click',e=>{
   if(e.target.closest('a'))close()
@@ -322,6 +319,7 @@ document.addEventListener('keydown',e=>{
   if(e.code==='Space'&&e.target===document.body&&page()==='studio'&&!dlg.open){e.preventDefault();studio.actions.play()}
 })
 function syncProvider(){
+  chat.status()
   const label=$('#provider')
   if(label)label.textContent=features().text||features().local?'Director connected':'AI offline'
 }
