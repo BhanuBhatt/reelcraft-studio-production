@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {greeting,looksLikeScript,scriptPlan,propose,approvedProject} from '../public/preview/planning.js'
+import {chatTitle,serializeChatDraft} from '../public/preview/director-chat.js'
 import {cleanResult,cleanTurn} from '../public/preview/creative.js'
 
 const opts={style:'Auto style',ratio:'9:16',brand:{name:'',font:'DM Sans',color:'#ff4400'}}
@@ -98,4 +99,27 @@ test('long scripts use ordered batches with consistent art direction and support
   assert.deepEqual(batches,[16,1])
   assert.equal(result.plan.answer.shots.at(-1).id,17)
   await assert.rejects(propose(opts,plan,'Plan',[],AbortSignal.abort(),()=>{},assert.fail),{name:'AbortError'})
+})
+
+test('director chat drafts persist without fake clips or non-serializable voice files',()=>{
+  const greetingOnly=[{user:true,text:'hello'},{user:false,text:'Hey! What is your reel about?'}]
+  assert.equal(chatTitle(greetingOnly),'hello')
+  const withTopic=[...greetingOnly,{user:true,text:'Schopenhauer domino effect reel\nwith strong twist'}]
+  assert.equal(chatTitle(withTopic),'Schopenhauer domino effect reel with strong twist')
+  const draft=serializeChatDraft({
+    id:'chat-1',
+    opts:{...opts,voice:{name:'vo.mp3',file:{}}},
+    back:'#create',
+    messages:withTopic,
+    plan:null,
+    usage:{requests:1},
+    buffer:'unsent note'
+  },1234)
+  assert.equal(draft.kind,'chat')
+  assert.equal(draft.scenes,undefined)
+  assert.equal(draft.opts.voice,undefined)
+  assert.equal(draft.name,'Schopenhauer domino effect reel with strong twist')
+  assert.equal(draft.messages.length,3)
+  assert.equal(draft.buffer,'unsent note')
+  assert.equal(serializeChatDraft({id:'chat-2',messages:[]}),null)
 })

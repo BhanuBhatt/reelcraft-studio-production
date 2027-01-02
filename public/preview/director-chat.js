@@ -8,18 +8,76 @@ import {meter,motionBatches} from './director-plan.js'
 const digits=n=>String(n).padStart(2,'0')
 const busyNote='Working on the scene plan…'
 
-export function directorChat({main,$,I,esc,action,logo,avatar,toast,create}){
+export function chatTitle(messages=[]){
+  const userMsgs=messages.filter(m=>m?.user&&typeof m.text==='string'&&m.text.trim())
+  const meaningful=userMsgs.find(m=>!greeting(m.text))||userMsgs[0]
+  if(!meaningful)return 'Director chat'
+  const line=meaningful.text.replace(/\s+/g,' ').trim()
+  return line.length>60?line.slice(0,59).trimEnd()+'…':line
+}
+
+export function serializeChatDraft(session,now=Date.now()){
+  if(!session?.id||!session.messages?.length)return null
+  const {voice,...savedOpts}=session.opts||{}
+  return {
+    id:session.id,
+    kind:'chat',
+    name:chatTitle(session.messages),
+    ratio:savedOpts.ratio||'9:16',
+    opts:savedOpts,
+    back:session.back||'#create',
+    messages:session.messages.map(m=>({user:!!m.user,text:String(m.text||'')})),
+    plan:session.plan||null,
+    usage:session.usage||null,
+    buffer:session.buffer||'',
+    updatedAt:now
+  }
+}
+
+export function directorChat({main,$,I,esc,action,logo,avatar,toast,create,state,save,uid}){
   let session,job
+  const newId=()=>uid?uid():crypto.randomUUID()
+  function persist(){
+    if(!state?.projects||!save||!session||session.promoted)return
+    const draft=serializeChatDraft(session)
+    if(!draft)return
+    state.projects=[draft,...state.projects.filter(x=>x.id!==draft.id)]
+    save('projects',state.projects)
+  }
+  function dropDraft(id){
+    if(!id||!state?.projects||!save)return
+    const next=state.projects.filter(x=>x.id!==id)
+    if(next.length!==state.projects.length){
+      state.projects=next
+      save('projects',state.projects)
+    }
+  }
+  function restoreSession(id){
+    const saved=state?.projects?.find(x=>x.id===id&&x.kind==='chat')
+    if(!saved)return null
+    return {
+      id:saved.id,
+      opts:{...(saved.opts||{ratio:saved.ratio||'9:16',style:'Auto style',brand:{name:'',color:'#ff5a27',font:'Bebas Neue'}})},
+      back:saved.back||'#create',
+      messages:Array.isArray(saved.messages)?saved.messages.map(m=>({user:!!m.user,text:String(m.text||'')})):[],
+      first:null,
+      plan:saved.plan||null,
+      usage:saved.usage||null,
+      buffer:saved.buffer||''
+    }
+  }
   function start(text,opts,script=false){
     const back=location.hash.startsWith('#studio/')?location.hash:'#create'
-    session={opts,back,messages:[],first:{text,script},plan:null,buffer:''}
-    location.hash='director/chat'
+    session={id:newId(),opts,back,messages:[],first:{text,script},plan:null,buffer:''}
+    location.hash='director/chat/'+session.id
   }
   function leave(){
+    persist()
     job?.abort()
     job=null
   }
-  function mount(){
+  function mount(id){
+    if(id&&(!session||session.id!==id))session=restoreSession(id)
     if(!session){location.replace('#create');return}
     const {opts}=session
     const format={'9:16':'phone','16:9':'wide','1:1':'square'}[opts.ratio]
@@ -121,6 +179,7 @@ export function directorChat({main,$,I,esc,action,logo,avatar,toast,create}){
     else if(session.opts.voice)$('#briefText').placeholder='Describe the visuals for your voiceover…'
     for(const button of document.querySelectorAll('#review button,.brief-retry button'))button.disabled=!!session.editing
     status()
+    persist()
     const box=$('.brief-scroll')
     const height=$('#review').offsetHeight
     box.scrollTop=height+32<=box.clientHeight?box.scrollHeight:
@@ -188,8 +247,9 @@ export function directorChat({main,$,I,esc,action,logo,avatar,toast,create}){
   async function approve(){
     if(job||!session.plan)return
     if($('#briefText').value.trim())return toast('Send or clear your message before building.')
-    const token=job=new AbortController(),current=session
+    const token=job=new AbortController(),current=session,draftId=current.id
     current.building=true
+    current.promoted=true
     paint()
     try{
       let project=await approvedProject(current.opts,current.plan,current.messages,current.usage)
@@ -198,11 +258,13 @@ export function directorChat({main,$,I,esc,action,logo,avatar,toast,create}){
       if(!build)project=await checkFrames(project,token.signal)
       token.signal.throwIfAborted()
       await create(null,{project,voice:current.opts.voice,build})
+      dropDraft(draftId)
       if(location.hash==='#studio/'+project.id&&current===session){
         session=null
         job=null
       }
     }catch(e){
+      current.promoted=false
       if(!token.signal.aborted)toast(e.message)
     }finally{
       current.building=false

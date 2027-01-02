@@ -1,4 +1,5 @@
 import {directorChat} from './director-chat.js'
+import {uid} from './project.js'
 import {looksLikeScript} from './planning.js'
 import {demoScript} from './direction.js'
 import { icon as I } from './icons.js'
@@ -121,12 +122,17 @@ function view(t){
     ${action('custom','Start with my script','outline full',t.id)}</div></div>`,'wide-modal')
 }
 function projectCard(p){
+  const isChat=p.kind==='chat'
   const code=p.kind==='code'||(!p.kind && p.code?.trim())
-  const thumbnail=code
-    ? `<span class="project-code">${I('code',25)}</span>`
-    : poster(p.scenes[0],esc)
-  const duration=code?p.duration:p.scenes.reduce((sum,s)=>sum+s.sec,0)
-  const details=[code?'HTML / GSAP':p.scenes.length+' scenes',p.ratio,duration?time(Math.round(duration)):''].filter(Boolean).join(' · ')
+  const thumbnail=isChat
+    ? `<span class="project-code">${I('sparkle',25)}</span>`
+    : code
+      ? `<span class="project-code">${I('code',25)}</span>`
+      : poster(p.scenes[0],esc)
+  const duration=isChat?0:code?p.duration:p.scenes.reduce((sum,s)=>sum+s.sec,0)
+  const details=isChat
+    ? ['Director chat',p.plan?p.plan.lines.length+' scenes':(p.messages?.length||0)+' msgs',p.ratio].filter(Boolean).join(' · ')
+    : [code?'HTML / GSAP':p.scenes.length+' scenes',p.ratio,duration?time(Math.round(duration)):''].filter(Boolean).join(' · ')
   const label=thumbnail+`<span><b>${esc(p.name)}</b><small>${esc(details)}</small></span>`
   return `<article>${action('openProject',label,'project',p.id)}${ic('delProject','trash','Delete draft',p.id)}</article>`
 }
@@ -191,7 +197,7 @@ function generate(){
 }
 const studio=workspace({$,I,esc,state,main,data,library,modal,close,action,ic,toast,time,save,logo,
   reviewScript:(text,opts)=>chat.start(text,opts,true)})
-const chat=directorChat({main,$,I,esc,action,logo,avatar,toast,create:studio.create})
+const chat=directorChat({main,$,I,esc,action,logo,avatar,toast,create:studio.create,state,save,uid})
 let disposeLab
 function render(){
   disposeLab?.();disposeLab=null
@@ -200,9 +206,9 @@ function render(){
   document.body.className='on-'+route
   document.title=({'create':'Create a reel','templates':'Templates','pricing':'Pricing','projects':'My projects','studio':'Editor'}[route]||'Create')+' · ReelCraft Studio'
   shell()
-  if(location.hash==='#director/chat'){
+  if(location.hash==='#director/chat'||location.hash.startsWith('#director/chat/')){
     document.title='AI Director · ReelCraft Studio'
-    chat.mount()
+    chat.mount(location.hash.split('/')[2])
     return
   }
   if(route==='director'||route==='plan'){
@@ -288,7 +294,12 @@ const actions={
   remix:v=>{close();studio.create(data(v),{length:data(v).length,ratio:'9:16'})},
   delProject:v=>modal('Delete this draft?',`<p>This removes the saved storyboard from this browser.</p>${action('deleteDraft','Delete draft','primary full',v)}`),
   deleteDraft:v=>{clearProject(v).catch(()=>{});state.projects=state.projects.filter(p=>p.id!==v);save('projects',state.projects);close();projects()},
-  plan,generate,...studio.actions,...chat.actions
+  plan,generate,...studio.actions,...chat.actions,
+  openProject:v=>{
+    const item=state.projects.find(x=>x.id===v)
+    if(item?.kind==='chat'){location.hash='director/chat/'+v;return}
+    studio.actions.openProject(v)
+  }
 }
 document.addEventListener('click',e=>{
   if(e.target.closest('a'))close()
