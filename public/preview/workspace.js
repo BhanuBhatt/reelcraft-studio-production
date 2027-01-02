@@ -539,7 +539,10 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     panel=name
     if(name==='Director'&&!mobile())panel='Scenes'
     renderPanel()
-    if(name==='Director'){$('#instruction').focus({preventScroll:true});$('.messages').scrollTop=$('.messages').scrollHeight}
+    if(name==='Director'){
+      if(!mobile())$('#instruction').focus({preventScroll:true})
+      $('.messages').scrollTop=$('.messages').scrollHeight
+    }
   }
   function sceneCards(){
     let offset=0
@@ -775,6 +778,9 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
       return offerScript(input,input.length<=8000)
     }
     field.value=''
+    // Close the soft keyboard before measuring the new message or tapping
+    // its controls. Losing focus resizes the preview on narrow screens.
+    if(mobile())field.blur()
     say(input,{user:true})
     if(/^(undo|redo)$/i.test(input))return history(/^redo$/i.test(input))
     if(!p.studio){
