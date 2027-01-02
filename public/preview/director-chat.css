@@ -71,3 +71,20 @@
  .brief-tools{margin:0}
  #briefStatus{white-space:nowrap;font-size:0}
 }
+.brief-take{margin:0 20px 16px;padding:14px 16px;border:1px solid #ede5db;border-radius:12px;background:#fdfaf5;line-height:1.5;font-size:14px;overflow-wrap:anywhere}
+.brief-take span{margin-left:10px;font-weight:600;color:#a73b14}
+.brief-take p,.brief-alt p{margin:5px 0}
+.brief-take details{border:0}
+.brief-take details p{padding:0;font-size:13px}
+.brief-take summary::after{content:'+';font-size:17px}
+.brief-take details[open] summary::after{content:'−'}
+.brief-take summary{padding:3px 0;cursor:pointer;font-weight:600;font-size:13px;color:#625852}
+.brief-plan li strong,.brief-alt b{display:block;color:#8b3a1f;font-size:12px;line-height:1.45;margin:1px 0 5px}
+.brief-plan li .brief-hit{color:#8b3a1f;font-variant-numeric:tabular-nums}
+.brief-alt{margin-top:12px;border-left:2px solid #efa481;padding-left:12px;line-height:1.5;font-size:14px}
+.brief-alt .outline{padding:8px 12px;margin:9px 0 0;min-height:36px;font-size:13px}
+@media(max-width:550px){
+ .brief-take{margin:0 12px 12px}
+ .brief-alt{margin-left:-30px;margin-right:-36px}
+ .brief-alt .outline{min-height:42px}
+}

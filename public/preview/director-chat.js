@@ -1,7 +1,9 @@
-import {greeting,looksLikeScript,scriptPlan,propose,approvedProject} from './planning.js'
+import {readStory,hitTime} from './story.js'
+import {swapHook,planningCalls,greeting,looksLikeScript,scriptPlan,propose,approvedProject} from './planning.js'
 import {discover,features} from './director.js'
 import {getCloudUser,isCloudMode} from './cloud-auth.js'
-import {meter} from './director-plan.js'
+import {checkFrames} from './frame-check.js'
+import {meter,motionBatches} from './director-plan.js'
 
 const digits=n=>String(n).padStart(2,'0')
 const busyNote='Working on the scene plan…'
@@ -75,16 +77,31 @@ export function directorChat({main,$,I,esc,action,logo,avatar,toast,create}){
   }
   function review(plan){
     const notes=new Map(plan.answer?.shots.map(s=>[s.id,s]))
+    const read=readStory(plan.lines)
+    const {story,altHook}=plan.answer||{}
+    const description=story?.subtext||story?.arc
+    const extra=[story?.arc!==description&&story?.arc,story?.motif&&'Motif · '+story.motif,story?.audience&&'Audience · '+story.audience].filter(Boolean)
+    const take=story?`<div class="brief-take"><b>Director’s take</b>${story.tone?'<span>'+esc(story.tone)+'</span>':''}
+      ${description?'<p>'+esc(description)+'</p>':''}
+      ${extra.length?'<details><summary>Visual direction</summary>'+extra.map(t=>'<p>'+esc(t)+'</p>').join('')+'</details>':''}</div>`:''
     const duration=+plan.seconds.reduce((a,b)=>a+b,0).toFixed(1)
     const scenes=plan.lines.map((line,i)=>{
       const shot=notes.get(i+1),note=shot?.concept||shot?.reason||shot?.prompt
-      return `<li><span>${digits(i+1)}</span><div>${esc(line)||'<i>Pause</i>'}${note?'<small>'+esc(note)+'</small>':''}</div><time>${+plan.seconds[i].toFixed(2)}s</time></li>`
+      const beat={...read.beats[i],...shot?.beat}
+      const at=hitTime(line,plan.seconds[i],beat.trigger)
+      const intent=[beat.role,beat.emotion,beat.frame].filter(Boolean).join(' · ')
+      const alternate=altHook?.id===i+1?`<div class="brief-alt"><b>Alternate opening</b><p>${esc(altHook.concept)}</p>
+        ${action('swapOpening',I('shuffle',14)+'Use this opening','outline')}</div>`:''
+      return `<li><span>${digits(i+1)}</span><div>${intent?'<strong>'+esc(intent)+'</strong>':''}${esc(line)||'<i>Pause</i>'}
+        ${note?'<small>'+esc(note)+'</small>':''}
+        ${at!=null?'<small class="brief-hit">Action on “'+esc(beat.trigger)+'” · ~'+at.toFixed(2)+'s into shot</small>':''}
+        ${alternate}</div><time>${+plan.seconds[i].toFixed(2)}s</time></li>`
     }).join('')
     const canEdit=!plan.times&&!session.opts.voice
     return `<section class="brief-plan" aria-label="Scene plan">
       <div class="brief-heading"><div><h2>Scene plan</h2><small>${plan.lines.length} scene${plan.lines.length===1?'':'s'} · ${session.opts.voice?'Synced on build':(plan.times?'':'~')+duration+'s'}</small></div>
       ${canEdit?action('editPlan',I('edit',15)+'Edit script'):''}</div>
-      <ol>${scenes}</ol>
+      ${take}<ol>${scenes}</ol>
       <div class="brief-approval">${plan.answer?'':action('directPlan',I('sparkle',16)+'Plan visuals')}
       ${action('approvePlan',I('check',17)+'Approve &amp; Build Reel','primary')}</div>
       </section>`
@@ -124,7 +141,9 @@ export function directorChat({main,$,I,esc,action,logo,avatar,toast,create}){
     session.retry=session.manual=null
     try{
       session.plan=scriptPlan(text,session.opts)
-      session.messages.push({text:'Review the pacing below. Choose Plan visuals for shot suggestions.'})
+      const {story}=readStory(session.plan.lines)
+      const note=story?.tone==='Possible dry irony'?'I’d play the setup straight and hold on the reaction. ':story?.tone==='Reflective'?'I’d keep the camera quiet and let the reaction breathe. ':''
+      session.messages.push({text:note+'Review the pacing below. Choose Plan visuals for shot suggestions.'})
     }catch(e){session.messages.push({text:e.message})}
     paint()
   }
@@ -145,7 +164,7 @@ export function directorChat({main,$,I,esc,action,logo,avatar,toast,create}){
         return
       }
       const previous=current.plan
-      const count=previous?.script?Math.ceil(previous.lines.filter(Boolean).length/16):1
+      const count=planningCalls(previous,text)
       const remaining=features().remainingRequests
       if(features().text&&Number.isFinite(remaining)&&count>remaining){
         current.messages.push({text:'This plan needs '+count+' AI requests. You have '+remaining+' left today. You can still build with manual visuals.'})
@@ -173,9 +192,12 @@ export function directorChat({main,$,I,esc,action,logo,avatar,toast,create}){
     current.building=true
     paint()
     try{
-      const project=await approvedProject(current.opts,current.plan,current.messages,current.usage)
+      let project=await approvedProject(current.opts,current.plan,current.messages,current.usage)
       token.signal.throwIfAborted()
-      await create(null,{project,voice:current.opts.voice,build:!!current.plan.answer})
+      const build=!!current.plan.answer&&motionBatches(project,project.scenes.map((_,i)=>i)).length>0
+      if(!build)project=await checkFrames(project,token.signal)
+      token.signal.throwIfAborted()
+      await create(null,{project,voice:current.opts.voice,build})
       if(location.hash==='#studio/'+project.id&&current===session){
         session=null
         job=null
@@ -189,6 +211,14 @@ export function directorChat({main,$,I,esc,action,logo,avatar,toast,create}){
   }
   return {start,mount,leave,status,actions:{
     approvePlan:approve,
+    swapOpening(){
+      if(job||!session.plan?.answer?.altHook)return
+      const box=$('.brief-scroll'),top=box.scrollTop
+      session.plan=swapHook(session.plan)
+      paint()
+      box.scrollTop=top
+      toast('Opening updated. Narration and timing kept.')
+    },
     stopPlan(){leave();paint()},
     manualPlan(){addScript(session.manual)},
     cancelEdit(){

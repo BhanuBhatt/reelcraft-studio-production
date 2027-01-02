@@ -331,6 +331,8 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     const shots=indices||p.scenes.map((_,i)=>i)
     const batches=motionBatches(p,shots)
     const requestNote=document.documentElement.dataset.account?' local model requests?':' cloud requests? Provider charges may apply.'
+    if(features().text&&Number.isFinite(features().remainingRequests)&&features().remainingRequests<batches.length)
+      return toast('Motion needs '+batches.length+' requests. You have '+features().remainingRequests+' left today. Your draft is saved.')
     if(features().text&&batches.length&&!confirm('Generate motion for '+batches.flat().length+' scenes using up to '+batches.length+requestNote))return
     pause()
     await task('Preparing the timeline…',async(signal,billing,progress)=>{
@@ -344,7 +346,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
         let message=result.generated?'Generated custom motion for '+result.generated+' scene(s).':'No new custom motion generated.'
         if(result.failed.length)message+=' Failed scenes: '+numbers(result.failed)+'. '+result.reason
         if(result.pending.length)message+=' Not attempted: '+numbers(result.pending)+'.'
-        if(warnings)message+=' Review '+warnings+' layout note'+(warnings===1?'':'s')+' in Project details.'
+        if(warnings)message+=' See '+warnings+' note'+(warnings===1?'':'s')+' in Project details.'
         say(message,{status:true,...(retry.length?{action:'retryMotion',label:'Retry unfinished motion',value:retry.map(i=>p.scenes[i].key).join(',')}:{})})
         if(first&&!retry.length&&!document.hidden)play()
       }
@@ -357,10 +359,11 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     const cost=!usage.requests?'No AI requests':usage.unknown?'Partial · $'+(usage.usd||0).toFixed(5)+' known, '+usage.unknown+' unpriced':'$'+(usage.usd||0).toFixed(5)
     const reports=[...new Set((p.direction?.notes||[]).map(n=>'Scene '+(n.i+1)+' · '+n.message))]
     modal('Project details','<div class="rc-info"><p>Estimated API cost <b>'+cost+'</b></p><small>'+Number(usage.requests||0)+' requests · '+Number(usage.input||0)+' input / '+Number(usage.output||0)+' output tokens · '+Number(usage.images||0)+' images</small>'+
+      (p.direction?.story?.subtext?'<div><h3>Director’s take</h3><p>'+esc(p.direction.story.subtext)+'</p><small>'+esc(p.direction.story.arc||'')+'</small></div>':'')+
       (p.direction?action('editMemory',I('history',14)+'Project memory · '+(p.memory?'On':'Off'),'textbtn'):'')+
       '<div><h3>Compare drafts</h3><select id="referenceDraft" aria-label="Reference reel"><option value="">Select a saved storyboard</option>'+refs.map(r=>'<option value="'+esc(r.id)+'">'+esc(r.name)+'</option>').join('')+'</select><div id="compareDrafts"></div></div>'+
       '<small>Counts describe the edits, not creative quality. Compare hook clarity, movement and pacing side by side.</small>'+
-      (p.direction?.checks?'<small>'+p.direction.checks+' frames sampled at build · '+(p.direction.fixed||0)+' automatic fixes. Custom artwork is isolated from layout checks.</small>':'')+
+      (p.direction?.checks?'<small>'+p.direction.checks+' layout samples · '+(p.direction.artSamples||0)+' motion samples · '+(p.direction.fixed||0)+' automatic fixes at build</small>':'')+
       reports.map(m=>'<small>'+esc(m)+'</small>').join('')+
       (p.direction?action('allPrompts',I('download',15)+'Image prompts','outline full'):'')+'</div>')
     let fileURL='',seq=0

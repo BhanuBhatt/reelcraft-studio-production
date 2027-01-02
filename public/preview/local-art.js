@@ -1,8 +1,9 @@
-// Original coded illustrations for two common subjects. Coordinates are normalized
+// Original coded illustrations for common subjects. Coordinates are normalized
 // to the shot duration so a voiceover retime keeps the animation synchronized.
 export function localArt(scene){
   if(scene.overlay||scene.fx.action!=='None'||scene.fx.chart&&scene.fx.chart!=='None'||scene.sec<1.2)return null
   const copy=scene.text.toLowerCase()
+  if(/\b(?:domino(?:e?s)?|chain reaction)\b|डोमिनो/.test(copy))return dominoArt()
   if(/\b(orbit|gravity|revolve|rotation|chakkar|parikrama)\b|गुरुत्व|परिक्रमा/.test(copy)){
     return {
       html:'<div class="system"><div class="path"></div><div class="planet"></div><div class="moon"></div></div>',
@@ -18,4 +19,56 @@ export function localArt(scene){
     }
   }
   return null
+}
+
+// Side-on chain reaction. Each block starts when its neighbor's front corner
+// reaches it. The last block has open ground and falls all the way flat.
+export function dominoArt(){
+  const pitch=84,thickness=32,height=156,count=7
+  const contact=Math.asin((pitch-thickness)/height)
+  const tiles=Array.from({length:count},(_,i)=>{
+    const x=104+i*pitch
+    return `<g transform="translate(${x} 270)">
+      <ellipse class="shade" cx="0" cy="3" rx="42" ry="6" fill="#050709" opacity=".46"/>
+      <g class="slab">
+        <path d="M-32 0V-156L-44 -163V-7Z" fill="#76634a"/>
+        <path d="M-32 -156L-44 -163H-12L0 -156Z" fill="#fff1c7"/>
+        <rect x="-32" y="-156" width="32" height="156" rx="3" fill="${i===count-1?'currentColor':'url(#ivory)'}"/>
+        <path d="M-31 -78H-1" stroke="#59482d" opacity=".55" stroke-width="2"/>
+        <path d="M-29 -152V-4" stroke="white" opacity=".46"/>
+        <g fill="#332c27"><circle cx="-16" cy="-116" r="5"/><circle cx="-16" cy="-55" r="5"/><circle cx="-16" cy="-23" r="5"/></g>
+      </g></g>`
+  })
+  return {
+    html:`<svg viewBox="0 0 810 354" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="ivory" x2="1" y2=".2"><stop stop-color="#b9a27b"/><stop offset=".26" stop-color="#fff3cd"/><stop offset="1" stop-color="#d4bc92"/></linearGradient>
+        <radialGradient id="gold"><stop stop-color="#c18440" stop-opacity=".42"/><stop offset="1" stop-color="#b27b31" stop-opacity="0"/></radialGradient>
+      </defs>
+      <ellipse cx="390" cy="259" rx="410" ry="96" fill="url(#gold)"/>
+      <path d="M25 270H785" stroke="#e5c387" stroke-opacity=".5"/>
+      ${tiles.join('')}
+    </svg>`,
+    css:'svg{position:absolute;width:100%;height:54%;top:7%;left:0;overflow:visible}.slab{transform-box:view-box}',
+    js:`const shadows=root.querySelectorAll('.shade'),tiles=root.querySelectorAll('.slab')
+      const clock={t:0}
+      function place(){
+        // The leading corner cannot cross the back face of the next tile.
+        // Solve the contact angle back to front, starting with the floor.
+        let limit=Math.PI/2
+        tiles.forEach((_,k)=>{
+          const i=tiles.length-1-k
+          const age=Math.max(0,(clock.t-.08)/.092-i)
+          const free=${contact}*age*age
+          const theta=Math.min(free,limit)
+          tiles[i].setAttribute('transform','rotate('+(theta*180/Math.PI)+')')
+          const spread=Math.sin(theta)
+          shadows[i].setAttribute('cx',54*spread)
+          shadows[i].setAttribute('rx',42+36*spread)
+          limit=theta+Math.asin((${pitch}*Math.cos(theta)-${thickness})/${height})
+        })
+      }
+      place()
+      tl.to(clock,{t:1,duration:D,ease:'none',onUpdate:place},0)`
+  }
 }

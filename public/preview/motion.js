@@ -365,7 +365,7 @@ export function makeRenderer(root){
       })
       // Refit on scene, face, size or caption change. No per-frame layout loop.
       if(title.offsetWidth){
-        const h=title.parentElement.clientHeight*(a.staged?.147:f.chart!=='None'?.26:f.layout==='Split'?.35:s.overlay&&poster?.237:.59)
+        const h=title.parentElement.clientHeight*(a.staged?.147:f.clip&&f.layout==='Caption'?.22:f.chart!=='None'?.26:f.layout==='Split'?.35:s.overlay&&poster?.237:.59)
         for(let i=0;i<12&&(title.scrollWidth>title.clientWidth+1||title.offsetHeight>h);i++)
           title.style.fontSize=parseFloat(title.style.fontSize)*.9+'cqw'
       }

@@ -4,6 +4,7 @@ import {schedule,splitScript} from './direction.js'
 import {fromSRT} from './project.js'
 import {turn} from './director.js'
 import {createDraft,makePlan} from './director-plan.js'
+import {adviceOnly,readStory,narrative} from './story.js'
 import {memoryOf} from './plan-engine.js'
 
 export function greeting(text){
@@ -27,36 +28,90 @@ export function scriptPlan(text,opts){
   return {lines,times:srt?.times,seconds:timing.times,script:true}
 }
 
-export async function propose(opts,previous,instruction,recent,signal,charge,send=turn){
-  const {style,ratio,length:duration}=opts
-  const common={style,ratio,duration,recent,instruction}
-  if(!previous?.script){
-    if(instruction.length>8000)throw Error('Paste long narration as a script.')
-    const shots=previous?.lines.map((text,i)=>({id:i+1,text,sec:previous.seconds[i],
-      concept:previous.answer?.shots[i]?.concept?.slice(0,300)}))||[]
-    const answer=await send({...common,mode:recent.length||shots.length?'clarify':'idea',shots,
-      bible:previous?.answer?.bible},signal,charge)
-    if(!answer.shots.length)return {reply:answer.reply}
-    if(previous?.answer?.bible&&!answer.bible)answer.bible=previous.answer.bible
-    const lines=answer.shots.map(s=>s.text)
-    return {reply:answer.reply,plan:{lines,answer,seconds:schedule(lines,opts).times}}
+// A clearly scoped instruction is sent with just that ID. Keep the rest of
+// the plan locally even if the model tries to redesign a different shot.
+function target(plan,text){
+  if(!plan||/\b(?:all|whole|every|saare|sab|puri|poori|entire)\b/i.test(text))return
+  const ids=[...text.matchAll(/(?:\bscene|\bshot|सीन)\s*#?\s*(\d+)/gi)]
+  if(ids.length===1&&!/\d\s*(?:,|&|and|aur|to|-)\s*\d/i.test(text))return Number(ids[0][1])
+  if(!ids.length&&/^(?:(?:only|sirf|just) )?(?:the )?(?:hook|intro|opening)\b/i.test(text))return plan.lines.findIndex(Boolean)+1
+  if(!ids.length&&/^(?:(?:only|sirf|just) )?(?:the )?(?:ending|outro|payoff)\b/i.test(text))return plan.lines.findLastIndex(Boolean)+1
+}
+export function planningCalls(plan,text){
+  if(!plan?.script||adviceOnly(text)||target(plan,text)!=null)return 1
+  return Math.ceil(plan.lines.filter(Boolean).length/16)
+}
+export function swapHook(plan){
+  const {answer}=plan
+  const alt=answer?.altHook
+  if(!alt)return plan
+  const main=answer.shots.find(s=>s.id===alt.id)
+  if(!main)return plan
+  const shots=answer.shots.map(s=>s===main?{...alt,text:plan.lines[s.id-1]}:s)
+  return {...plan,answer:{...answer,shots,altHook:main}}
+}
+function mergeShots(prior,updates){
+  const map=new Map(prior?.map(s=>[s.id,s]))
+  for(const shot of updates){
+    const old=map.get(shot.id)
+    const next={...old,...shot}
+    if(old?.beat&&shot.beat)next.beat={...old.beat,...shot.beat}
+    if(shot.rig==='None')delete next.parts
+    if(shot.rig&&!['None','Layers'].includes(shot.rig))delete next.concept
+    map.set(shot.id,next)
   }
-  // Preserve the original narration, including gaps in timestamped subtitles.
-  const notes=new Map(previous.answer?.shots.map(s=>[s.id,s.concept]))
-  const shots=previous.lines.map((text,i)=>({text,id:i+1,sec:previous.seconds[i],
-    concept:notes.get(i+1)?.slice(0,300)})).filter(s=>s.text)
+  return [...map.values()].sort((a,b)=>a.id-b.id)
+}
+
+export async function propose(opts,previous,instruction,recent,signal,charge,send=turn){
+  signal.throwIfAborted()
+  const {style,ratio,length:duration}=opts
+  const prior=previous?.answer,lines=previous?.lines||[]
+  const read=readStory(lines,instruction)
+  const notes=new Map(prior?.shots.map(s=>[s.id,s]))
+  const scope=target(previous,instruction)
+  if(scope!=null&&!lines[scope-1])throw Error('Choose a spoken scene from the current plan.')
+  const shots=lines.map((text,i)=>{
+    const shot=notes.get(i+1)
+    return {id:i+1,text,sec:previous.seconds[i],concept:shot?.concept?.slice(0,300),
+      beat:shot?.beat||read.beats[i],motion:shot?.motion,look:shot?.look,rig:shot?.rig,parts:shot?.parts}
+  }).filter(s=>s.text&&(scope==null||s.id===scope))
+  const common={style,ratio,duration,recent,instruction,story:prior?.story||read.story,bible:prior?.bible}
+  if(previous&&adviceOnly(instruction)){
+    const context=shots.length<=12?shots:[...shots.slice(0,6),...shots.slice(-6)]
+    const result=await send({...common,mode:'chat',discuss:true,shots:context,
+      narrative:narrative(lines,read,shots[0].id-1,shots.at(-1).id-1)},signal,charge)
+    return {reply:result.reply}
+  }
+  if(!previous?.script&&scope==null){
+    if(instruction.length>8000)throw Error('Paste long narration as a script.')
+    const answer=await send({...common,mode:recent.length||shots.length?'clarify':'idea',shots},signal,charge)
+    if(!answer.shots.length)return {reply:answer.reply}
+    if(prior?.bible&&!answer.bible)answer.bible=prior.bible
+    if(prior?.story&&!answer.story)answer.story=prior.story
+    const revised=answer.shots.map(s=>s.text)
+    return {reply:answer.reply,plan:{lines:revised,answer,seconds:schedule(revised,opts).times}}
+  }
+  // Preserve narration and subtitle gaps. Neighboring shots are read-only.
   if(shots.some(s=>s.text.length>1400))throw Error('Split long lines before requesting AI direction.')
   const batches=[]
   for(let offset=0;offset<shots.length;offset+=16){
     signal.throwIfAborted()
     const batch=shots.slice(offset,offset+16)
-    const result=await send({...common,mode:'plan',shots:batch,bible:batches[0]?.bible||previous.answer?.bible,
-      instruction:('Direct the supplied lines, keeping their IDs. '+instruction).slice(0,8000)},signal,charge)
+    const first=batch[0].id-1,last=batch.at(-1).id-1
+    const exit=batches.at(-1)?.shots.find(s=>s.id===first)||notes.get(first)
+    const result=await send({...common,mode:'plan',shots:batch,bible:batches[0]?.bible||common.bible,
+      story:batches[0]?.story||common.story,narrative:narrative(lines,read,first,last,exit?.beat?.link||exit?.concept),
+      instruction:('Preserve narration and supplied IDs. '+instruction).slice(0,8000)},signal,charge)
+    signal.throwIfAborted()
     if(!result.shots.length)return {reply:result.reply}
     batches.push(result)
   }
-  const answer={...batches[0],shots:batches.flatMap(r=>r.shots)}
-  if(previous.answer?.bible&&!answer.bible)answer.bible=previous.answer.bible
+  const answer={...batches[0],shots:mergeShots(prior?.shots,batches.flatMap(r=>r.shots))}
+  answer.bible??=prior?.bible
+  if(scope!=null&&prior?.story)answer.story=prior.story
+  else answer.story??=prior?.story
+  if(scope!=null&&scope!==read.start+1)answer.altHook=prior?.altHook
   return {reply:answer.reply,plan:{...previous,answer}}
 }
 

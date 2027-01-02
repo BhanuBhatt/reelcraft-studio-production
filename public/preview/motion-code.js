@@ -1,6 +1,6 @@
 // This function is also serialized into the standalone document. Only the
 // iframe receives generated markup. It has no origin, auth, uploads or chat.
-export function mountClip(canvas,scene){
+export function mountClip(canvas,scene,probe){
   const code=scene.fx?.clip
   if(!code?.html)return null
   const layer=document.createElement('iframe')
@@ -13,15 +13,25 @@ export function mountClip(canvas,scene){
   layer.style.cssText='position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none;opacity:0;background:transparent'
   const esc=x=>JSON.stringify(x).replaceAll('<','\\u003c')
   const settings={D:scene.sec,accent:scene.color||'#ff632d',html:code.html,css:code.css}
-  function boot({D,accent,html,css},animate){
+  const fraction=Number.isFinite(code.hitFraction)?Math.max(0,Math.min(1,code.hitFraction)):.52
+  function boot({D,accent,html,css},animate,sample){
     const style=document.createElement('style')
     style.textContent='*{box-sizing:border-box}html,body,#art{position:relative;margin:0;width:100%;height:100%;overflow:hidden;background:transparent}#art{container-type:size;color:'+accent+'}'+css
     document.head.append(style)
     const root=document.getElementById('art')
     root.innerHTML=html
     const tl=gsap.timeline({paused:true})
-    animate(root,tl,gsap,D,accent)
-    tl.pause(0)
+    try{
+      animate(root,tl,gsap,D,accent)
+      tl.pause(0)
+      if(sample){
+        parent.postMessage({audit:sample(root,tl,D)},'*')
+        return
+      }
+    }catch{
+      if(sample)parent.postMessage({audit:{error:true}},'*')
+      return
+    }
     addEventListener('message',e=>{
       if(e.source===parent&&Number.isFinite(e.data?.clock))tl.totalTime(Math.min(D,Math.max(0,e.data.clock)),false)
     })
@@ -33,7 +43,12 @@ export function mountClip(canvas,scene){
     if(ready&&!dead)layer.contentWindow?.postMessage({clock:t},'*')
   }
   function receive(e){
-    if(e.source!==layer.contentWindow||e.data!=='rc-motion-ready')return
+    if(dead||e.source!==layer.contentWindow)return
+    if(probe){
+      if(e.data?.audit)probe.finish(e.data.audit)
+      return
+    }
+    if(e.data!=='rc-motion-ready')return
     ready=true;layer.style.opacity='1';seek(t)
     removeEventListener('message',receive)
   }
@@ -42,13 +57,17 @@ export function mountClip(canvas,scene){
   const runtime=globalThis.__rcGSAP||document.querySelector('script[data-reelcraft-gsap]')?.textContent
   function load(js){
     if(dead)return
-    layer.srcdoc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\';script-src \'unsafe-inline\';style-src \'unsafe-inline\';img-src data:;base-uri \'none\';form-action \'none\'"><body><div id="art"></div><script>'+js+'<\/script><script>('+boot.toString()+')('+esc(settings)+',function(root,tl,gsap,D,accent){\n'+script+'\n})<\/script>'
+    // Bind the hit time outside the function so older clips with a local
+    // variable called hit remain valid in both the live and exported player.
+    const run='((hit)=>function(root,tl,gsap,D,accent){\n'+script+'\n})('+esc(fraction*scene.sec)+')'
+    const sample=probe?probe.sample.toString():'null'
+    layer.srcdoc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\';script-src \'unsafe-inline\';style-src \'unsafe-inline\';img-src data:;base-uri \'none\';form-action \'none\'"><body><div id="art"></div><script>'+js+'<\/script><script>('+boot.toString()+')('+esc(settings)+','+run+','+sample+')<\/script>'
   }
   canvas.insertBefore(layer,canvas.querySelector('.rc-type'))
   if(runtime)load(runtime)
   else{
     globalThis.__rcRuntimeTask??=fetch('assets/gsap-3.12.5.min.js').then(r=>{if(!r.ok)throw Error();return r.text()})
-    globalThis.__rcRuntimeTask.then(js=>{globalThis.__rcGSAP=js;load(js)}).catch(()=>layer.remove())
+    globalThis.__rcRuntimeTask.then(js=>{globalThis.__rcGSAP=js;load(js)}).catch(()=>{globalThis.__rcRuntimeTask=null;layer.remove();probe?.finish({unavailable:true})})
   }
   return {seek,dispose(){dead=true;removeEventListener('message',receive);layer.remove()}}
 }

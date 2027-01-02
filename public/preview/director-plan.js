@@ -5,7 +5,9 @@ import {compile,recording,reviewIssues,inspect,planShots,assemble,schedule} from
 import {localEdit,revise,explainChange,isApproval,shotIndex,memoryOf} from './plan-engine.js'
 import {features,turn} from './director.js'
 import {total} from './project.js'
+import {auditArtwork} from './art-check.js'
 import {checkFrames} from './frame-check.js'
+import {adviceOnly,readStory,narrative,withBeat,naturalPacing,hitTime} from './story.js'
 import {effect} from './motion.js'
 
 const spoken=p=>p.scenes.map((s,i)=>s.text.trim()?i:-1).filter(i=>i>=0)
@@ -40,6 +42,10 @@ export async function createDraft(input){
       s.fx.detail='index';s.fx.rule=false
     }
   })
+  const read=readStory(input.lines)
+  if(read.story)p.direction.story=read.story
+  p.scenes=p.scenes.map((s,i)=>withBeat(naturalPacing(s,read.beats[i]),read.beats[i]))
+  p.sfx=p.scenes.some(s=>s.fx.cue!=='Off')
   return p
 }
 export function meter(p,item){
@@ -52,15 +58,22 @@ export function meter(p,item){
 }
 function item(p,i,code=false){
   const s=p.scenes[i],f=effect(s)
-  return {id:i+1,text:short(s.text,1400),sec:s.sec,role:s.direction?.intent||'',motion:s.motion,cut:f.cut,type:f.type,cue:f.cue,
+  const beat=s.direction?.beat
+  const hit=hitTime(s.text,s.sec,beat?.trigger)??+(s.sec*.52).toFixed(3)
+  return {beat,hit,id:i+1,text:short(s.text,1400),sec:s.sec,role:beat?.role||s.direction?.intent||'',motion:s.motion,cut:f.cut,type:f.type,cue:f.cue,
     layout:f.layout,look:s.direction?.look||'',object:f.object,color:s.color||p.brand.color,asset:srcName(s),
-    ...(f.parts?{parts:f.parts,rig:f.action}:{}),
-    concept:short(s.concept,300),prompt:short(s.prompt,code?180:120),
+    ...(f.parts?.length?{parts:f.parts,rig:f.action}:{}),
+    concept:short(s.concept,code?300:230),prompt:short(s.prompt,code?180:120),
     band:s.overlay?'10–30%':f.layout==='Caption'?'15–58%':f.layout==='Cover'?'65–83%':'45–80%'}
 }
 function request(p,mode,indices,instruction,signal,charge,bible=p.direction?.bible){
   if(mode!=='plan'&&indices.length===1)bible=p.scenes[indices[0]].fx?.bible||bible
-  return turn({mode,bible,ratio:p.ratio,style:p.direction?.style||'Auto style',duration:total(p),
+  const lines=p.scenes.map(s=>s.text)
+  const read=readStory(lines,instruction)
+  const first=indices[0],last=indices.at(-1)
+  return turn({mode,bible,discuss:mode==='chat'&&adviceOnly(instruction),story:p.direction?.story||read.story,
+    narrative:first==null?undefined:narrative(lines,read,first,last,p.scenes[first-1]?.direction?.beat?.link),
+    ratio:p.ratio,style:p.direction?.style||'Auto style',duration:total(p),
     shots:indices.map(i=>item(p,i,mode==='animate')),instruction,
     memory:p.memory?short([p.memory.style,p.memory.palette,p.memory.note].filter(Boolean).join(' · '),400):'',
     recent:mode==='chat'||mode==='clarify'?p.messages.slice(1,-1).filter(m=>!m.status).slice(-4).map(m=>(m.user?'Creator ':'Director ')+short(m.text,330)):[]},signal,charge)
@@ -80,7 +93,8 @@ function applyArt(s,o,i){
   const shot={...s,fx,...(o.motion?{motion:o.motion}:{}),...(o.prompt?{prompt:o.prompt}:{}),
     ...(o.concept?{concept:o.concept}:{}),...(o.color?{color:o.color}:{}),...(o.captions!=null?{captions:o.captions}:{}),
     direction:{...s.direction,...(o.reason?{reason:o.reason}:{}),...(o.look==='Headline'&&fx.plate==='Ink'?{look:'Headline'}:{})}}
-  return bindAssets(choreograph(shot,o))
+  const result=bindAssets(choreograph(shot,o))
+  return o.beat?withBeat(result,{...s.direction?.beat,...o.beat}):result
 }
 export function makePlan(p,answer,idea){
   const byId=new Map(answer.shots.map(o=>[o.id,o]))
@@ -90,16 +104,19 @@ export function makePlan(p,answer,idea){
   const shots=planShots(beats,options.style,lines.map((_,i)=>byId.get(i+1)),options.theme)
   const timing=idea?schedule(lines,options):{...p.direction,times:p.scenes.map(s=>s.sec)}
   const plan=assemble(beats,shots,timing,options)
+  const read=readStory(lines)
+  if(answer.story||read.story)plan.direction.story=answer.story||read.story
   plan.scenes=plan.scenes.map((s,i)=>{
     if(!idea)s.key=p.scenes[i].key
     const o=byId.get(i+1)
-    if(!o)return s
+    if(!o)return withBeat(naturalPacing(s,read.beats[i]),read.beats[i])
+    const beat={...read.beats[i],...o.beat}
     // Topic heuristics are for offline drafts. The approved shot chooses its own mechanics.
     if(s.fx.autoAction)s.fx={...shots[i].fx,action:'None',autoAction:false}
     if(o.look==='Cutout'&&!s.overlay&&!o.parts?.length&&!o.rig){
-      return applyArt(s,{...o,rig:'Layers',parts:[{name:'Subject',prompt:short(o.prompt||s.text,360)}]},i)
+      return applyArt(s,{...o,beat,rig:'Layers',parts:[{name:'Subject',prompt:short(o.prompt||s.text,360)}]},i)
     }
-    return applyArt(s,o,i)
+    return applyArt(s,{...o,beat})
   })
   if(answer.bible){
     plan.direction.bible=answer.bible
@@ -183,6 +200,7 @@ export async function respond(p,selected,input,signal,charge){
       if(fields.text&&s.text!==fields.text){
         shot=revise({...next,scenes:[shot]},{index:0,fields:{text:fields.text}},true).scenes[0]
         if(fields.prompt)shot.prompt=fields.prompt
+        if(shot.direction?.beat)shot=withBeat(shot,{...shot.direction.beat,...fields.beat})
       }
       if(fields.concept)custom.push(k)
       return shot
@@ -208,14 +226,15 @@ function motionBrief(p,batch){
     return scene?short(scene.concept||scene.text,140):'Timeline boundary'
   }
   const notes=batch.map(i=>({
-    id:i+1,previous:batch.includes(i-1)?'See prior shot':adjacent(i-1),
+    id:i+1,exit:p.scenes[i].direction?.beat?.link,
+    previous:batch.includes(i-1)?'See prior shot':adjacent(i-1),
     next:batch.includes(i+1)?'See following shot':adjacent(i+1)
   }))
   return 'Build the approved concepts with independently timed motion. Adjacent shot notes (context only): '+JSON.stringify(notes)
 }
 
 // Stop on a failed batch. Keep validated clips and never retry a billable call automatically.
-export async function generateMotion(p,batches,signal,progress,send){
+export async function generateMotion(p,batches,signal,progress,send,verify){
   const next={...p,scenes:p.scenes.slice()}
   let generated=0
   for(const [n,batch] of batches.entries()){
@@ -229,23 +248,44 @@ export async function generateMotion(p,batches,signal,progress,send){
       return {next,generated,failed:batch,pending:batches.slice(n+1).flat(),reason:error.message}
     }
     signal.throwIfAborted()
+    const failed=[],reasons=new Set()
     for(const {id,...clip} of result.clips){
       const s=p.scenes[id-1]
-      next.scenes[id-1]={...s,fx:{...s.fx,clip,renderedConcept:s.concept}}
+      const trigger=s.direction?.beat?.trigger
+      const hit=hitTime(s.text,s.sec,trigger)
+      clip.hitFraction=hit==null ? .52 : hit/s.sec
+      const candidate={...s,fx:{...s.fx,clip,renderedConcept:s.concept}}
+      if(verify){
+        progress('Checking motion in scene '+id+'…')
+        const {error}=await verify(candidate,id-1)
+        signal.throwIfAborted()
+        if(error){
+          failed.push(id-1)
+          reasons.add(error)
+          continue
+        }
+      }
+      next.scenes[id-1]=candidate
       generated++
     }
+    if(failed.length)return {next,generated,failed,pending:batches.slice(n+1).flat(),reason:[...reasons].join(' ')+' Kept the previous visuals.'}
   }
   return {next,generated,failed:[],pending:[]}
 }
 
 export async function buildMotion(p,indices,signal,charge,progress){
   const batches=motionBatches(p,indices)
+  const artwork=new Map()
   const {next,...report}=await generateMotion(p,batches,signal,progress,
-    (batch,brief)=>request(p,'animate',batch,brief,signal,charge))
+    (batch,brief)=>request(p,'animate',batch,brief,signal,charge),
+    async(scene,index)=>{
+      const result=await auditArtwork(p.ratio,scene,signal)
+      artwork.set(index,result)
+      return result
+    })
   progress('Checking timing and layout…')
-  const partial=indices.length<p.scenes.length
-  const changed=partial?new Set(indices):null
-  const checked=await checkFrames(next,signal,()=>{},changed)
+  const changed=new Set(indices.filter(i=>!p.scenes[i].locked))
+  const checked=await checkFrames(next,signal,()=>{},changed,artwork)
   signal.throwIfAborted()
   checked.scenes=checked.scenes.map((s,k)=>p.scenes[k].locked||!indices.includes(k)?p.scenes[k]:s)
   const ops=operations(p,checked)
