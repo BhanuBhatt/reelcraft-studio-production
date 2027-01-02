@@ -182,6 +182,8 @@ dialog p{margin:13px 0}
 .stylelist button,.menu a,.menu button,.profile,.order,.notice{padding:14px;border-radius:13px;background:#f7f6f3;font-weight:600;gap:13px;justify-content:flex-start}
 .stylelist button svg{margin-left:auto;color:var(--orange)}
 .stylelist button:hover,.menu a:hover,.menu button:hover{background:#fcefe6}
+.menu .primary{background:var(--orange);color:#fff;justify-content:center}
+.menu .primary:hover{background:#e54615}
 .stylelist .style-swatch{width:42px;height:42px;border-radius:10px;background-position:50% 26%}
 .profile{margin-bottom:10px}
 .order{justify-content:space-between}

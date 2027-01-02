@@ -1,9 +1,28 @@
 // Browser AI is optional. Never trigger a model download or a paid request implicitly.
 import { sceneContext, parseLocal, validatePatch } from './project.js'
-let capability={text:false,image:false,local:false}
+import { getCloudDirectorUrl, getCloudIdToken, isCloudMode } from './cloud-auth.js'
+let capability={text:false,image:false,local:false,remainingRequests:null,usedToday:null,dailyLimit:null}
 export async function discover(){
-  const result={local:false,text:false,image:false}
+  const result={local:false,text:false,image:false,remainingRequests:null,usedToday:null,dailyLimit:null}
   try { result.local=(await globalThis.LanguageModel?.availability())==='available' }catch{}
+  const cloudUrl=getCloudDirectorUrl()
+  if(cloudUrl){
+    try {
+      const token=await getCloudIdToken()
+      if(token){
+        const r=await fetch(cloudUrl,{signal:AbortSignal.timeout(8000),headers:{Accept:'application/json',Authorization:'Bearer '+token}})
+        if(r.ok && r.headers.get('content-type')?.includes('application/json')){
+          const body=await r.json()
+          result.text=body.text===true;result.image=body.image===true;result.remainingImages=Number(body.remainingImages)||0
+          result.remainingRequests=Number.isFinite(body.remainingRequests)?body.remainingRequests:null
+          result.usedToday=Number.isFinite(body.usedToday)?body.usedToday:null
+          result.dailyLimit=Number.isFinite(body.dailyLimit)?body.dailyLimit:null
+        }
+      }
+    }catch{}
+    capability=result
+    return result
+  }
   try {
     const r=await fetch('./api/director',{signal:AbortSignal.timeout(3500),headers:{Accept:'application/json'}})
     if(r.ok && r.headers.get('content-type')?.includes('application/json')){
@@ -19,11 +38,21 @@ async function post(payload,signal){
   const headers={'Content-Type':'application/json'}
   const account=globalThis.document?.documentElement?.dataset.account
   if(account)headers['X-ReelCraft-User']=account
-  const r=await fetch('./api/director',{method:'POST',headers,body:JSON.stringify(payload),signal})
-  if(r.status===401||account&&r.status===403)throw Error('Your session changed. Reopen the studio to sign in.')
-  if(r.status===429)throw Error('The generation limit has been reached. You can keep editing manually.')
+  const cloudUrl=getCloudDirectorUrl()
+  if(cloudUrl){
+    const token=await getCloudIdToken()
+    if(!token)throw Error('Sign in with Google from your profile menu to use the AI Director.')
+    headers.Authorization='Bearer '+token
+  }
+  const r=await fetch(cloudUrl||'./api/director',{method:'POST',headers,body:JSON.stringify(payload),signal})
+  if(r.status===401||account&&r.status===403)throw Error(cloudUrl?'Sign in with Google to use the AI Director.':'Your session changed. Reopen the studio to sign in.')
+  if(r.status===429)throw Error(cloudUrl?'Daily limit reached (20 requests per day). You can keep editing manually.':'The generation limit has been reached. You can keep editing manually.')
   if(!r.ok)throw Error('The generation service could not finish. Your scene is unchanged.')
-  return r.json()
+  const data=await r.json()
+  if(isCloudMode()&&Number.isFinite(data.remainingRequests)){
+    capability={...capability,remainingRequests:data.remainingRequests,usedToday:data.usedToday,dailyLimit:data.dailyLimit,text:data.remainingRequests>0}
+  }
+  return data
 }
 export async function generateImage(prompt,ratio,signal,meter=()=>{}){
   if(!capability.image)throw Error('Image generation is not connected. Copy the prompt or upload a picture.')
@@ -120,7 +149,11 @@ export async function turn(payload,signal,record){
     catch(e){record({kind:input.mode,usd:null,unconfirmed:true});throw e}
     record(result.meter||{kind:input.mode,usd:null})
     signal.throwIfAborted()
-    if(result.error)throw Error('The model sent an incomplete response. Your draft is intact.')
+    if(result.error){
+      console.warn('Director invalid_response:',result.detail,result.finishReason)
+      const tag=typeof result.detail==='string'?result.detail:result.finishReason==='length'?'truncated':''
+      throw Error('The model sent an incomplete response'+(tag?' ['+tag+']':'')+'. Your draft is intact.')
+    }
     return cleanResult(result.answer,input)
   }
   if(capability.local){

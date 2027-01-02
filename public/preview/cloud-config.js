@@ -1,0 +1,12 @@
+// Public frontend configuration only. Never put Azure OpenAI keys or storage secrets here.
+globalThis.REELCRAFT_CLOUD = {
+  directorUrl: 'https://reelcraft-director-bhanu-fmawfdcuaeepdwc0.koreacentral-01.azurewebsites.net/api/director',
+  firebaseConfig: {
+    apiKey: 'AIzaSyA1ejNmYxh5nr7sAKQHgGFtxhmoIOMNBs0',
+    authDomain: 'reelcraft-studio-app.firebaseapp.com',
+    projectId: 'reelcraft-studio-app',
+    storageBucket: 'reelcraft-studio-app.firebasestorage.app',
+    messagingSenderId: '612877958456',
+    appId: '1:612877958456:web:1ab587f7642dcdea8515cd'
+  }
+}

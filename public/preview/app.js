@@ -6,14 +6,16 @@ import { fromSRT } from './project.js'
 import { clearProject,source,restore } from './media.js'
 import { poster } from './render.js'
 import { openLab } from './motion-lab.js'
-import { workspace } from './workspace.js'
+import {workspace} from './workspace.js'
+import {isCloudMode,initCloudAuth,getCloudUser,onCloudAuthChange,signInWithGoogle,signOutCloud} from './cloud-auth.js'
+import {discover,features} from './director.js'
 
 const $=s=>document.querySelector(s)
 const main=$('#main'), dlg=$('#dialog')
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const {account,member}=document.documentElement.dataset
 const storageKey=account?'rc-member:'+account+':':'rc-preview:'
-const avatar=member?esc(member[0].toUpperCase()):'B'
+const avatar=()=>isCloudMode()&&!getCloudUser()?I('user',18):esc(((getCloudUser()?.name||member||'B')[0]||'B').toUpperCase())
 const read=(name,fallback)=>{try{return JSON.parse(localStorage.getItem(storageKey+name))??fallback}catch{return fallback}}
 function save(name,data){
   if(name==='projects')data=data.map(project=>{
@@ -47,7 +49,7 @@ function close(){if(dlg.open)dlg.close()}
 dlg.addEventListener('click',e=>{if(e.target===dlg){const r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close()}})
 function shell(){
   $('#header').innerHTML=`<div class="navwrap">${logo}<nav>${links()}</nav><div class="actions"><a class="upgrade" href="#pricing">${I('crown',17)} Upgrade</a>
-    ${action('profile',avatar,'avatar','','Workspace menu')}${ic('menu','menu','Navigation','','mobileOnly')}</div></div>`
+    ${action('profile',avatar(),'avatar','','Workspace menu')}${ic('menu','menu','Navigation','','mobileOnly')}</div></div>`
 }
 const decor=`<div class="decoration" aria-hidden="true">
   <img class="cam" alt="" src="assets/camera.webp"><img class="bust" alt="" src="assets/statue.webp">
@@ -221,10 +223,25 @@ function render(){
 const actions={
   menu:()=>modal('ReelCraft Studio',`<div class="menu">${links()}${brandButton()}</div>`),
   profile:async()=>{
-    modal('Your workspace',`<div class="menu"><div class="profile"><span class="avatar">${avatar}</span>
-      <div><b>${esc(member||'Bhanu')}</b><small id="accountUsage">${account?'Checking usage…':'Free plan · Local preview'}</small></div></div>
+    const cloudUser=isCloudMode()?getCloudUser():null
+    const displayName=account?(member||'Member'):cloudUser?cloudUser.name:isCloudMode()?'Guest':'Bhanu'
+    const subtitle=account?'Checking usage…':cloudUser?'Checking daily quota…':isCloudMode()?'Sign in for AI Director (20/day)':'Free plan · Local preview'
+    modal('Your workspace',`<div class="menu"><div class="profile"><span class="avatar">${avatar()}</span>
+      <div><b>${esc(displayName)}</b><small id="accountUsage">${subtitle}</small></div></div>
+      ${isCloudMode()&&!cloudUser?action('cloudSignIn','Sign in with Google','primary full'):''}
       <a href="#projects">${I('folder')}My projects</a>${brandButton()}<a href="#pricing">${I('crown')}Compare plans</a>
-      ${account?action('signOut','Sign out','ghost'):''}</div>`)
+      ${account?action('signOut','Sign out','ghost'):cloudUser?action('cloudSignOut','Sign out','ghost'):''}</div>`)
+    if(isCloudMode()&&cloudUser){
+      const label=$('#accountUsage')
+      const caps=await discover()
+      if(!label.isConnected)return
+      if(Number.isFinite(caps.dailyLimit)){
+        label.textContent=(caps.usedToday??0)+' / '+caps.dailyLimit+' AI requests today (UTC) · '+(caps.remainingRequests??0)+' left'
+      }else{
+        label.textContent=cloudUser.email||'Signed in · Director offline'
+      }
+      return
+    }
     if(!account)return
     const label=$('#accountUsage')
     try{
@@ -233,6 +250,22 @@ const actions={
       const stats=await response.json()
       label.textContent=stats.today+' / '+stats.dailyLimit+' requests today (UTC) · '+(stats.tokensIn+stats.tokensOut).toLocaleString()+' reported tokens all time'
     }catch{label.textContent='Usage unavailable. Check your session.'}
+  },
+  cloudSignIn:async()=>{
+    try{
+      await signInWithGoogle()
+      await discover()
+      close();shell();toast('Signed in with Google')
+    }catch(e){
+      toast(e?.code==='auth/popup-closed-by-user'?'Sign-in cancelled.':'Google sign-in failed. Check popup blocker and authorized domain.')
+    }
+  },
+  cloudSignOut:async()=>{
+    try{
+      await signOutCloud()
+      await discover()
+      close();shell();toast('Signed out')
+    }catch{toast('Sign out failed. Please retry.')}
   },
   signOut:async()=>{
     try{
@@ -288,9 +321,16 @@ document.addEventListener('keydown',e=>{
   if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&e.target.id==='code'){e.preventDefault();studio.actions.runCode()}
   if(e.code==='Space'&&e.target===document.body&&page()==='studio'&&!dlg.open){e.preventDefault();studio.actions.play()}
 })
+function syncProvider(){
+  const label=$('#provider')
+  if(label)label.textContent=features().text||features().local?'Director connected':'AI offline'
+}
 if(account){
   window.addEventListener('storage',e=>{if(e.key==='rc-logout')location.replace('/')})
   window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
+}else if(isCloudMode()){
+  onCloudAuthChange(()=>{if($('#header'))shell();discover().then(syncProvider).catch(()=>{})})
+  initCloudAuth().then(()=>discover()).then(syncProvider).catch(()=>{})
 }
 window.addEventListener('hashchange',render)
 render()

@@ -1,0 +1,17 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+    "FUNCTIONS_WORKER_RUNTIME": "node",
+    "FIREBASE_PROJECT_ID": "reelcraft-studio-app",
+    "ALLOWED_ORIGINS": "https://reelcraftstudio.web.app,http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173,http://localhost:5000,http://127.0.0.1:5000",
+    "QUOTA_STORAGE_CONNECTION_STRING": "",
+    "QUOTA_TABLE_NAME": "DirectorDailyQuota",
+    "DAILY_REQUEST_LIMIT": "20",
+    "AZURE_CHAT_URL": "https://YOUR-RESOURCE.openai.azure.com/openai/deployments/gpt-4.1-mini/chat/completions?api-version=2025-01-01-preview",
+    "AZURE_CHAT_DEPLOYMENT": "gpt-4.1-mini",
+    "AZURE_OPENAI_API_KEY": "",
+    "CHAT_INPUT_USD_PER_MILLION": "0.40",
+    "CHAT_OUTPUT_USD_PER_MILLION": "1.60"
+  }
+}

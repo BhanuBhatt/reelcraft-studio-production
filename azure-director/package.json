@@ -1,0 +1,22 @@
+{
+  "name": "reelcraft-director-function",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "main": "src/functions/*.mjs",
+  "scripts": {
+    "build": "node scripts/stage.mjs",
+    "prestart": "node scripts/stage.mjs",
+    "start": "func start",
+    "pretest": "node scripts/stage.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@azure/data-tables": "^13.3.1",
+    "@azure/functions": "^4.7.2",
+    "firebase-admin": "^13.4.0"
+  }
+}
