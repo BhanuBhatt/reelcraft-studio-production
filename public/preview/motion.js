@@ -11,6 +11,8 @@ export const motionCSS=`${actionCSS}
 .rc-paper-edge{background:#fffaf0}
 .rc-scene{--rc-pop:#fe4d16;--rc-ink:white;color:var(--rc-ink);font-family:"DM Sans",sans-serif;font-weight:700;background:var(--rc-color)}
 .rc-world{background:var(--rc-color)}
+.rc-scene[data-placeholder=true] .rc-world:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 95%,color-mix(in srgb,var(--rc-pop) 20%,transparent),transparent 63%),repeating-linear-gradient(125deg,#fff1 0 1px,transparent 1px 5cqw);mask-image:linear-gradient(15deg,#000,transparent 75%)}
+.rc-scene[data-placeholder=true] .rc-world:after{content:"◇";position:absolute;inset:5% 7%;border:1px dashed #ffffff36;border-radius:2cqw;color:var(--rc-ink);padding:2%;opacity:.5;font-size:4cqw}
 .rc-stage .rc-scene .rc-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .rc-halo{position:absolute;inset:-20%;background:radial-gradient(ellipse at 46% 37%,#fffbf357,transparent 58%)}
 .rc-scene[data-plate=Photo] .rc-halo{display:none}
@@ -407,6 +409,7 @@ export function makeRenderer(root){
       else delete box.dataset.action
       a.staged=!!box.dataset.action&&f.action!=='Petals'
       a.actionFrame=mountAction(a.action,s,node)
+      box.dataset.placeholder=!!f.background&&f.plate!=='Photo'
       box.dataset.plate=f.plate;box.dataset.layout=f.layout;box.dataset.ratio=ratio
       box.dataset.dim=!!f.contrast;box.dataset.rule=!!f.rule&&f.layout==='Cover'&&f.chart==='None';box.dataset.chart=f.chart;box.dataset.lettering=f.type
       box.style.setProperty('--rc-color',f.ground)

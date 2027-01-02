@@ -45,7 +45,7 @@ export async function checkFrames(p,signal,progress=()=>{},changed=null,artwork=
       signal.throwIfAborted()
       let s=p.scenes[i]
       const audit=artwork.get(i)
-      if(audit?.error)notes.push({i,message:audit.error+' Previous visuals kept.'})
+      if(audit?.error)notes.push({i,message:audit.error+(p.studio?.agent?'':' Previous visuals kept.')})
       for(const message of audit?.notes||[])notes.push({i,message})
       notes.push(...editorial.filter(n=>n.i===i))
       if(s.concept&&s.concept===p.scenes[i-1]?.concept)notes.push({i,message:'Repeated motion concept. Check continuity with the previous shot.'})
@@ -59,7 +59,7 @@ export async function checkFrames(p,signal,progress=()=>{},changed=null,artwork=
         notes.push({i,message:'Media unavailable. Switched to a text layout.'})
         fixed++
       }
-      if(layerRefs(s).some(ref=>!source(ref)||missing.has(source(ref)))){
+      if(layerRefs(s).some(ref=>!(p.studio?.agent&&!ref)&&(!source(ref)||missing.has(source(ref))))){
         if(!s.fx.parts){s={...s,fx:{...s.fx,action:'None'}};fixed++}
         notes.push({i,message:'A layer needs an image. Attach its cutout in Assets.'})
       }

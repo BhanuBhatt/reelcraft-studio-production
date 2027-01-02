@@ -58,7 +58,7 @@ async function runProbe(host,scene,signal){
     player=mountClip(host,scene,{sample,finish})
   })
   signal.throwIfAborted()
-  if(result.unavailable)return {notes:['Could not verify the animation runtime. Review playback.']}
+  if(result.unavailable)return {unavailable:true,notes:['Could not verify the animation runtime. Review playback.']}
   if(result.error)return {error:'The animation threw a playback error.',notes}
   if(!moving&&result.empty)return {error:'Artwork was offscreen or hidden at every sample.',notes}
   if(!moving&&result.static)notes.push('No visible layout change detected. Review the motion.')
@@ -66,5 +66,22 @@ async function runProbe(host,scene,signal){
   if(result.late)notes.push('Motion continues beyond the cut.')
   if(!moving&&result.slowStart)notes.push('Artwork enters late. Check the opening.')
   if(!moving&&result.noEnd)notes.push('Artwork disappears before the cut.')
-  return {notes,samples:7}
+  return {notes,samples:7,static:!moving&&result.static}
+}
+
+// Apply the same acceptance criteria on the initial build and editor retries.
+export function agentVerifier(p,verify=auditArtwork){
+  const signature=c=>c?.html?JSON.stringify([c.html,c.css,c.js,c.tracks||[]]):null
+  const checkedCodes=new Set(p.scenes.map(s=>signature(s.fx.clip)).filter(Boolean))
+  return async(ratio,scene,signal)=>{
+    const clip=scene.fx.clip
+    let audit
+    if(!clip?.html||!clip.css||!clip.js)audit={error:'Missing custom artwork. Include SVG or HTML, CSS and GSAP.'}
+    else if(checkedCodes.has(signature(clip)))audit={error:'Repeated artwork. Compose a distinct shot for this beat.'}
+    else audit=await verify(ratio,scene,signal)
+    if(audit.static)audit={error:'No movement detected. Animate visible shapes with tl.to or tl.fromTo.'}
+    if(audit.unavailable)audit={error:'Could not verify playback. Retry when the player loads.',unavailable:true}
+    if(!audit.error)checkedCodes.add(signature(clip))
+    return audit
+  }
 }

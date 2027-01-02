@@ -5,7 +5,7 @@ import {compile,recording,reviewIssues,inspect,planShots,assemble,schedule} from
 import {localEdit,revise,explainChange,isApproval,shotIndex,memoryOf} from './plan-engine.js'
 import {features,turn} from './director.js'
 import {total} from './project.js'
-import {auditArtwork} from './art-check.js'
+import {auditArtwork,agentVerifier} from './art-check.js'
 import {checkFrames} from './frame-check.js'
 import {adviceOnly,readStory,narrative,withBeat,naturalPacing,hitTime} from './story.js'
 import {effect} from './motion.js'
@@ -61,7 +61,7 @@ function item(p,i,code=false){
   const beat=s.direction?.beat
   const hit=hitTime(s.text,s.sec,beat?.trigger)??+(s.sec*.52).toFixed(3)
   return {beat,hit,id:i+1,text:short(s.text,1400),sec:s.sec,role:beat?.role||s.direction?.intent||'',motion:s.motion,cut:f.cut,type:f.type,cue:f.cue,
-    layout:f.layout,look:s.direction?.look||'',object:f.object,color:s.color||p.brand.color,asset:srcName(s),
+    layout:f.layout,look:s.direction?.look||'',object:f.object,color:s.color||p.brand.color,asset:f.background&&!s.asset?'background placeholder':srcName(s),
     ...(f.parts?.length?{parts:f.parts,rig:f.action}:{}),
     concept:short(s.concept,code?300:230),prompt:short(s.prompt,code?180:120),
     band:s.overlay?'10–30%':f.layout==='Caption'?'15–58%':f.layout==='Cover'?'65–83%':'45–80%'}
@@ -71,7 +71,7 @@ function request(p,mode,indices,instruction,signal,charge,bible=p.direction?.bib
   const lines=p.scenes.map(s=>s.text)
   const read=readStory(lines,instruction)
   const first=indices[0],last=indices.at(-1)
-  return turn({mode,bible,discuss:mode==='chat'&&adviceOnly(instruction),story:p.direction?.story||read.story,
+  return turn({mode,bible,agent:p.studio?.agent,discuss:mode==='chat'&&adviceOnly(instruction),story:p.direction?.story||read.story,
     narrative:first==null?undefined:narrative(lines,read,first,last,p.scenes[first-1]?.direction?.beat?.link),
     ratio:p.ratio,style:p.direction?.style||'Auto style',duration:total(p),
     shots:indices.map(i=>item(p,i,mode==='animate')),instruction,
@@ -212,7 +212,7 @@ export const approval=isApproval
 export function motionBatches(p,indices){
   const selected=[...new Set(indices)].filter(i=>{
     const s=p.scenes[i],fx=s?.fx||{}
-    return s?.concept&&(!fx.clip||fx.renderedConcept!==s.concept)&&!s.locked&&s.sec>.6&&
+    return s?.concept&&(!fx.clip||fx.renderedConcept!==s.concept)&&!s.locked&&(p.studio?.agent||s.sec>.6)&&
       (!fx.action||['None','Layers'].includes(fx.action))&&(!fx.chart||fx.chart==='None')
   }).sort((a,b)=>a-b)
   const batches=[]
@@ -220,6 +220,9 @@ export function motionBatches(p,indices){
   return batches
 }
 
+export function requestMotion(p,indices,brief,signal,charge){
+  return request(p,'animate',indices,brief,signal,charge)
+}
 function motionBrief(p,batch){
   const adjacent=i=>{
     const scene=p.scenes[i]
@@ -233,7 +236,7 @@ function motionBrief(p,batch){
   return 'Build the approved concepts with independently timed motion. Adjacent shot notes (context only): '+JSON.stringify(notes)
 }
 
-// Stop on a failed batch. Keep validated clips and never retry a billable call automatically.
+// The caller decides whether a failed batch can be repaired. Never swallow cancellation.
 export async function generateMotion(p,batches,signal,progress,send,verify){
   const next={...p,scenes:p.scenes.slice()}
   let generated=0
@@ -245,10 +248,11 @@ export async function generateMotion(p,batches,signal,progress,send,verify){
       result=await send(batch,motionBrief(p,batch))
     }catch(error){
       signal.throwIfAborted()
-      return {next,generated,failed:batch,pending:batches.slice(n+1).flat(),reason:error.message}
+      return {next,generated,failed:batch,pending:batches.slice(n+1).flat(),reason:error.message,repair:error.repair||error.detail}
     }
     signal.throwIfAborted()
-    const failed=[],reasons=new Set()
+    const failed=batch.filter(i=>!result.clips.some(c=>c.id===i+1)),reasons=new Set()
+    if(failed.length)reasons.add('Missing or invalid clip. Check HTML, CSS, JS syntax and every layer track.')
     for(const {id,...clip} of result.clips){
       const s=p.scenes[id-1]
       const trigger=s.direction?.beat?.trigger
@@ -268,7 +272,7 @@ export async function generateMotion(p,batches,signal,progress,send,verify){
       next.scenes[id-1]=candidate
       generated++
     }
-    if(failed.length)return {next,generated,failed,pending:batches.slice(n+1).flat(),reason:[...reasons].join(' ')+' Kept the previous visuals.'}
+    if(failed.length)return {next,generated,failed,repair:[...reasons].join(' '),pending:batches.slice(n+1).flat(),reason:[...reasons].join(' ')+(p.studio?.agent?'':' Kept the previous visuals.')}
   }
   return {next,generated,failed:[],pending:[]}
 }
@@ -276,10 +280,11 @@ export async function generateMotion(p,batches,signal,progress,send,verify){
 export async function buildMotion(p,indices,signal,charge,progress){
   const batches=motionBatches(p,indices)
   const artwork=new Map()
+  const verify=p.studio?.agent?agentVerifier(p):auditArtwork
   const {next,...report}=await generateMotion(p,batches,signal,progress,
-    (batch,brief)=>request(p,'animate',batch,brief,signal,charge),
+    (batch,brief)=>requestMotion(p,batch,brief,signal,charge),
     async(scene,index)=>{
-      const result=await auditArtwork(p.ratio,scene,signal)
+      const result=await verify(p.ratio,scene,signal)
       artwork.set(index,result)
       return result
     })

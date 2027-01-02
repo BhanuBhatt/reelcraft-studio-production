@@ -335,3 +335,28 @@ test('maps common model enum synonyms safely without weakening unknown rejection
     ['Push in', 'Cut', 'Word rise', 'Impact', 'Headline', 'Balance', 'Float']
   )
 })
+
+test('agent batches charge once and return only validated motion for later image placement', async () => {
+  const { handle } = setup({ requestFn: async (_, options) => {
+    const call = JSON.parse(options.body)
+    const input = JSON.parse(call.messages[1].content)
+    assert.equal(input.agent, true)
+    assert.match(call.messages[0].content, /scene-specific/)
+    const clip = { id: 2, html: '<div class="dial"></div>', css: '.dial{width:18%;height:18%;background:red}',
+      js: 'tl.to(root.querySelector(".dial"),{rotation:30,duration:D},0)',
+      tracks: [{ slot: 0, keys: [[0,30,40,60,0,1],[1,55,45,40,20,1]] }] }
+    const clips = [{ ...clip, id: 1, tracks: [], js: 'tl.to(root, {' }, clip]
+    return Response.json({ choices: [{ message: { content: JSON.stringify({ clips }) } }] })
+  } })
+  const body = { action: 'direct', input: { mode: 'animate', agent: true, ratio: '9:16', shots: [
+    { id: 1, sec: 1, text: 'Opening' },
+    { id: 2, sec: 2, text: 'Landing', parts: [{ name: 'Disc', prompt: 'Single brass disc' }] }
+  ] } }
+  const result = await handle(makeRequest('POST', { token: 'user-a', body }))
+  assert.equal(result.status, 200)
+  const data = JSON.parse(result.body)
+  assert.equal(data.usedToday, 1)
+  assert.equal(data.remainingRequests, 19)
+  assert.deepEqual(data.answer.clips.map(c => c.id), [2])
+  assert.equal(data.answer.clips[0].tracks[0].slot, 0)
+})

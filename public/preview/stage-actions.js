@@ -89,6 +89,8 @@ export const actionCSS=String.raw`
 .rc-designed .rc-hub,.rc-designed .rc-beam:before,.rc-designed .rc-beam:after,.rc-designed .rc-pan:after,.rc-designed .rc-pan-arm:before,.rc-designed .rc-pan-arm:after{background:var(--gold)}
 .rc-designed .rc-petal{background:var(--rc-pop);border-radius:50%;box-shadow:none;opacity:.42}
 .rc-action .rc-piece{position:absolute;object-fit:contain;height:auto;max-height:49%;filter:drop-shadow(0 1.8cqw 1.6cqw #0004)}
+.rc-action.rc-designed .rc-piece.rc-proof{border:1px dashed currentColor;background:linear-gradient(135deg,color-mix(in srgb,var(--rc-pop) 22%,var(--rc-color)),var(--rc-color));box-shadow:inset 0 0 0 .65cqw #ffffff16;border-radius:3cqw;min-height:17%;gap:1cqw;font-size:3.5cqw;line-height:1.15}
+.rc-piece.rc-proof:before{content:'◫';font:6cqw sans-serif;color:var(--rc-pop)}
 .rc-proof{display:grid;place-items:center;border:solid .22cqw currentColor;border-radius:1.4cqw;color:var(--rc-ink);background:var(--rc-color);font-size:3.2cqw;text-align:center;overflow-wrap:anywhere;padding:3%;min-height:14%}
 .rc-matrix{position:absolute;inset:24% 10% 33%;display:grid;gap:.5cqw}
 .rc-matrix .rc-unit{width:100%;height:100%;object-fit:contain;min-width:0;min-height:0}

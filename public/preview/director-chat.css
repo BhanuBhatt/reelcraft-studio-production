@@ -88,3 +88,47 @@
  .brief-alt{margin-left:-30px;margin-right:-36px}
  .brief-alt .outline{min-height:42px}
 }
+
+/* Run status stays in the conversation. Asset prompts live beside the preview. */
+.run-budget{display:grid;gap:8px;border-top:1px solid #eeeae5;padding:14px 22px;font-size:13px;color:#665e57}
+.run-budget span,.run-budget label,.agent-run header,.task-card header,.task-actions,.task-card footer{display:flex;align-items:center;gap:8px}
+.run-budget span{font-weight:650;color:#40372f}
+.run-budget span svg,.agent-run header svg,.task-card header svg{color:#d44713;flex:none}
+.run-budget label{cursor:pointer;width:fit-content;line-height:1.45}
+.run-budget input{appearance:auto;margin:0;flex:none;width:16px;height:16px;accent-color:#c84210}
+.agent-run,.task-card{background:white;border:1px solid #e8ded3;border-radius:16px;box-shadow:0 4px 14px #44210008;overflow-wrap:anywhere}
+.agent-run{padding:20px;margin:10px 0;color:#2a2420}
+.agent-run header,.task-card header{font-weight:700;letter-spacing:-.02em}
+.agent-run small,.task-card small{margin-left:auto;color:#746a62;letter-spacing:normal;font-size:12px;font-weight:500;font-variant-numeric:tabular-nums}
+.agent-run ol{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:0;margin:18px 0 14px;list-style:none}
+.agent-run li{padding-top:7px;border-top:3px solid #ede8e2;font-size:12px;color:#796f69}
+.agent-run li.done{color:#3d6353;border-color:#568369}
+.agent-run li.now{color:#bd400d;border-color:#f15b23;font-weight:700}
+.agent-run p{margin:0;font-size:14px;line-height:1.5;color:#574e47}
+.task-card{padding:13px;flex:none;min-width:0;width:100%;text-align:left;color:#332921;font-size:13px;margin:8px 0}
+.task-card header{font-size:14px}
+.task-card .task-path{font-size:12px;font-weight:650;margin:10px 0 6px;color:#96401c}
+.task-copy{white-space:pre-wrap;line-height:1.5;max-height:clamp(72px,15dvh,150px);overflow:auto;background:#faf7f3;border-radius:8px;padding:9px 10px;color:#4b423c;user-select:text;scrollbar-width:thin}
+.task-actions{margin-top:10px;flex-wrap:wrap}
+.task-actions button{display:flex;align-items:center;justify-content:center;gap:5px;flex:auto;font-weight:600;padding:8px;border:1px solid #e6ddd3;border-radius:9px;min-height:36px}
+.task-actions [data-action="uploadTask"]{color:white;background:#28231f;border-color:#28231f}
+.task-actions button:hover{color:white;background:#b94318;border-color:#b94318}
+.task-card footer{padding:4px 0 0;justify-content:center;margin-top:6px;color:#70635b;font-size:12px;font-variant-numeric:tabular-nums}
+.task-card footer button{width:34px;height:32px}
+@media(max-width:550px){
+ .run-budget{padding:12px 14px}
+ .run-budget label{min-height:36px}
+ .agent-run{padding:15px}
+ .task-card{margin:2px 0 0;padding:10px 12px}
+ .task-card .task-path{margin:5px 0}
+ .task-copy{max-height:clamp(44px,8dvh,82px)}
+ .task-actions button,.task-card footer button{min-height:40px}
+ .task-card footer{margin-top:3px;padding:0}
+ .task-actions{margin-top:6px}
+ .brief-approval{gap:5px;padding:8px 14px 12px}
+ .brief-approval .primary{width:100%;justify-content:center}
+ .brief-approval button:not(.primary){font-size:13px}
+ .brief-bottom:has(#briefText[readonly]) #briefText,.brief-send:disabled{display:none}
+ .brief-bottom:has(#briefText[readonly]) .brief-tools{margin:0;justify-content:center}
+ .brief-bottom:has(#briefText[readonly]) #briefStatus button{min-height:36px;color:#b43408}
+}

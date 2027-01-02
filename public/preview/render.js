@@ -10,7 +10,11 @@ export function poster(scene,esc){
   if(!f?.plate||f.plate==='Photo')return '<img alt="" src="'+esc(source(visual(scene))||'')+'">'
   const ground=/^#[0-9a-f]{6}$/i.test(f.ground)?f.ground:'#242425'
   const overlay=source(scene.overlay||layerRefs(scene)[0])
-  const preview=overlay?esc(overlay):'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 70 80"><text x="35" y="46" font-family="sans-serif" font-weight="bold" font-size="15" text-anchor="middle" fill="'+(/^#[0-9a-f]{6}$/i.test(f.ink)?f.ink:'#ffffff')+'">'+(f.chart==='Bars'?'▂▅▃▇':f.chart==='Line'?'↗':f.chart==='Counter'?'123':'Aa')+'</text></svg>')
+  const ink=/^#[0-9a-f]{6}$/i.test(f.ink)?f.ink:'#ffffff'
+  const accent=/^#[0-9a-f]{6}$/i.test(scene.color)?scene.color:ink
+  const icon=f.clip?'<circle cx="35" cy="40" r="24" fill="'+accent+'" fill-opacity=".2"/><path d="M29 28v24l18-12Z" fill="'+ink+'"/>':
+    '<text x="35" y="46" font-family="sans-serif" font-weight="bold" font-size="15" text-anchor="middle" fill="'+ink+'">'+(f.background?'▧':f.chart==='Bars'?'▂▅▃▇':f.chart==='Line'?'↗':f.chart==='Counter'?'123':'Aa')+'</text>'
+  const preview=overlay?esc(overlay):'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 70 80">'+icon+'</svg>')
   return '<img alt="" style="object-fit:contain;object-position:center;background:'+ground+'" src="'+preview+'">'
 }
 

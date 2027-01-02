@@ -1,3 +1,4 @@
+import {imageTasks,buildCommand} from './agent-build.js'
 import {approval,buildMotion,initialPlan,meter,motionBatches,respond,summary} from './director-plan.js'
 import {looksLikeScript} from './planning.js'
 import {shotIndex} from './plan-engine.js'
@@ -78,7 +79,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     cutout=null
     document.body.classList.remove('focus-stage')
   }
-  let buildOnOpen
+  let previewOnOpen,taskId
   async function create(t,options={}){
     const epoch=editorEpoch
     const next=options.project||upgrade(newProject(t,{ratio:state.ratio,...options},state.brand))
@@ -88,13 +89,17 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
         next.voiceName=options.voice.name
       }catch{toast('Audio storage unavailable. Try importing from Audio.')}
     }
-    if(editorEpoch!==epoch)return
-    p=next;buildOnOpen=options.build?p.id:null;storeDraft();openProject(p.id)
+    if(editorEpoch!==epoch||options.signal?.aborted)return
+    p=next
+    previewOnOpen=p.studio?.agent?p.id:null
+    storeDraft()
+    openProject(p.id)
   }
   async function render(){
     const id=location.hash.split('/')[1]
     p=state.projects.find(item=>item.id===id)
     if(!p){if(!id)return create(data('goat'),{ratio:'9:16'});location.replace('#projects');return}
+    taskId=null
     at=pos=0;panel='Scenes';slot='asset'
     if(p.kind==='code'||(!p.kind&&p.code?.trim())){
       p.kind='code'
@@ -169,14 +174,10 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
       if(!isHere(n))return
       setupAudio()
       paint();drawTracks();renderPanel();scope()
+      if(previewOnOpen===p.id&&p.scenes.some(s=>s.fx?.clip)&&!document.hidden&&!frame&&!matchMedia('(prefers-reduced-motion: reduce)').matches)play()
+      previewOnOpen=null
     }).catch(()=>toast('Some local media could not be loaded.'))
-    const build=buildOnOpen===p.id
-    buildOnOpen=null
-    if(build&&motionBatches(p,p.scenes.map((_,i)=>i)).length){
-      p.studio.phase='plan'
-      messages()
-      if(features().text||features().local)void createReel()
-    }else if(p.studio?.phase==='new')void startDirector()
+    if(p.studio?.phase==='new')void startDirector()
     else discover().then(()=>{if(isHere(n)){provider();if(panel==='Assets')renderPanel()}})
   }
   function provider(){
@@ -239,21 +240,66 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
     const s=current()
     $('.scope').innerHTML=shot(s)+'Scene '+num(at+1)+(s.locked?' '+I('lock',13):'')
   }
-  function messages(){
+  function imageCard(){
+    const tasks=imageTasks(p)
+    if(!tasks.length)return ''
+    const task=tasks.find(t=>t.id===taskId)||tasks.find(t=>!t.done)||tasks[0]
+    const i=tasks.indexOf(task)
+    const count=tasks.filter(t=>t.done).length
+    const prev=tasks[(i+tasks.length-1)%tasks.length],next=tasks[(i+1)%tasks.length]
+    return `<section class="task-card" aria-label="Image prompts">
+      <header>${I('image',16)} Image prompts <small>${count}/${tasks.length} added</small></header>
+      <div class="task-path">Scene ${num(task.index+1)} · Assets / ${esc(task.name)}</div>
+      <div class="task-copy" tabindex="0">${esc(task.prompt)}</div>
+      <div class="task-actions">
+        ${action('copyTask',I('copy',14)+'Copy','',task.id)}
+        ${task.locked?'Scene locked':action('uploadTask',I(task.done?'check':'upload',14)+(task.done?'Replace':'Upload'),'',task.id)}
+      </div>
+      ${tasks.length>1?'<footer>'+icon('showTask','left','Previous prompt',prev.id)+(i+1)+' of '+tasks.length+icon('showTask','right','Next prompt',next.id)+'</footer>':''}
+    </section>`
+  }
+  async function copyTask(id){
+    const task=imageTasks(p).find(t=>t.id===id)
+    if(!task)return
+    try{await navigator.clipboard.writeText(task.prompt);toast('Image prompt copied')}
+    catch{
+      const text=$('.task-copy')
+      if(!text)return
+      const range=document.createRange()
+      range.selectNodeContents(text)
+      getSelection().removeAllRanges();getSelection().addRange(range)
+      toast('Prompt selected. Use Copy to save it.')
+    }
+  }
+  function uploadTask(id){
+    const task=imageTasks(p).find(t=>t.id===id)
+    if(!task||task.locked)return toast('Choose an unlocked scene.')
+    taskId=id
+    jump(task.index)
+    openPanel('Assets')
+    slot=task.slot
+    renderPanel()
+    $('.panel-body').scrollTop=0
+    $('#image').click()
+  }
+  function messages(focusCard=false){
     const box=$('.messages')
     if(!box)return
     const phase=p.studio?.phase
     const unavailable=phase==='offline'||phase==='failed'||phase==='paused'
     const actionBar=job?'':phase==='plan'?action('buildMotion',I('play',13,true)+'Create reel','primary full'):
       unavailable?'<div class="rc-next">'+action('continueDraft','Use draft','outline')+action('retryPlan','Retry AI','textbtn')+'</div>':''
-    const body=p.messages.map(m=>'<div class="chat-line '+(m.user?'mine':m.status?'event':'reply')+'">'+esc(m.text)+(m.action?action(m.action,esc(m.label),'outline full',m.value||''):'')+'</div>').join('')
+    const card=job?'':imageCard()
+    const anchored=p.messages.some(m=>m.imageBrief)
+    const body=p.messages.map(m=>'<div class="chat-line '+(m.user?'mine':m.status?'event':'reply')+'">'+esc(m.text)+(m.action?action(m.action,esc(m.label),'outline full',m.value||''):'')+'</div>'+(m.imageBrief?card:'')).join('')
     const note=phase==='offline'?'<div class="rc-status">AI offline · '+(p.studio.topic?'Your idea is shown as a placeholder. Add lines in Scenes or retry AI.':'You can edit this draft manually.')+'</div>':''
     const waiting=flow?'<div class="rc-progress" role="status">'+I('repeat',15)+esc(flow)+action('cancel',I('close',14),'','', 'Stop')+'</div>':''
-    box.innerHTML=body+note+waiting
+    box.innerHTML=(anchored?'':card)+body+note+waiting
     $('.director-controls').innerHTML=actionBar
     $('#instruction').placeholder=phase==='plan'?'Suggest changes, or say yes…':phase==='offline'?'Edit a scene, e.g. “text yellow”':'Ask about your reel…'
     $('#askForm .send').disabled=!!job
-    box.scrollTop=box.scrollHeight
+    if(focusCard)box.querySelector('.task-card')?.scrollIntoView({block:'nearest'})
+    else box.scrollTop=box.scrollHeight
   }
   function say(text,extra={}){
     if(text)p.messages.push({text,...extra})
@@ -526,7 +572,8 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
       <div class="layer-choice">${action('slot','Background',slot==='asset'?'current':'','asset')}${action('slot','Overlay',slot==='overlay'?'current':'','overlay')}</div>
       ${parts.length?'<div class="src-parts">'+parts.map((ref,i)=>action('slot',(ref?'<img alt="" src="'+src(ref)+'"> ':'')+(s.fx.parts?.[i]?esc(s.fx.parts[i].name):s.fx.action==='Balance'?['Left pan','Right pan'][i]:s.fx.action==='Seats'?'Seat':s.fx.action==='Salute'?'Cannon':'Chair'),slot==='part'+i?'current':'','part'+i)).join('')+'</div>':''}
       ${slot==='overlay'&&s.overlay?`<div class="split"><label>Size %<input id="scale" type="number" min="10" max="150" value="${s.scale||(s.fx?74:75)}"></label><label>Top %<input id="y" type="number" min="5" max="95" value="${s.y||(s.fx?51:43)}"></label></div>${action('dropProp','Remove overlay','textbtn')}`:''}
-      <div class="asset-tools">${action('uploadImage',I('upload',16)+'Upload','outline')}${action('prompt',I('sparkle',16)+'AI image','outline')}</div>
+      ${p.studio?.agent&&slot.startsWith('part')?'<small>Upload a transparent cutout, or use Cutout to remove a solid background.</small>':''}
+      <div class="asset-tools">${action('uploadImage',I('upload',16)+'Upload','outline')}${action('prompt',I('sparkle',16)+(p.studio?.agent?'Image prompt':'AI image'),'outline')}</div>
       ${features().image&&slot==='asset'&&p.scenes.length>1?action('batchDialog',I('sparkle',14)+'Generate for multiple scenes','textbtn full'):''}
       <div class="asset-grid">${list.map(a=>action('asset',`<img loading="lazy" src="${src(a.ref)}" alt="${esc(a.name)}">`,active===a.ref?'chosen':'',a.ref,a.name)).join('')}</div>`
   }
@@ -735,6 +782,19 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
       p.direction??={style:'Auto style',engine:'Editor',timing:'Manual'}
       p.scenes=p.scenes.map(s=>({...s,fx:effect(s),direction:s.direction||{intent:'Scene',look:'Photo'}}))
     }
+    // Reopen the saved prompt card on request without another model call.
+    if(p.studio.agent&&/^(?:show |show me |give me |mujhe )?(?:image|asset|photo) prompts?(?: dikhao| dikha| de| do| dedo)?[.!]?$/i.test(input)){
+      const tasks=imageTasks(p)
+      if(!tasks.length)return say('This reel has no planned photos. You can attach a background or an overlay in Assets.',{status:true})
+      taskId=(tasks.find(t=>t.index===at&&!t.done)||tasks.find(t=>!t.done)||tasks[0]).id
+      for(const m of p.messages)delete m.imageBrief
+      return say('Copy a prompt or upload an image directly to the matching layer.',{status:true,imageBrief:true})
+    }
+    if(p.studio.agent&&buildCommand(input)){
+      const targets=motionBatches(p,p.scenes.map((_,i)=>i)).flat()
+      if(targets.length)return createReel(targets)
+      return say('Your animation is ready. Press play or tell me which scene to change.',{status:true})
+    }
     if(approval(input)&&['plan','offline','failed','paused'].includes(p.studio.phase))return createReel()
     const selected=at,index=shotIndex(p,at,input)
     if(!p.scenes[index])return say('Choose an existing scene.',{status:true})
@@ -889,6 +949,7 @@ export function workspace({$,I,esc,state,main,data,library,modal,close,action,ic
       (p.memory?action('clearMemory','Turn off & clear note','outline full'):''))
   }
   const actions={
+    copyTask,uploadTask,showTask:id=>{taskId=id;messages(true)},
     details,editMemory,retryPlan:startDirector,buildMotion:()=>createReel(),continueDraft:()=>createReel(),
     retryMotion:async value=>{
       if(job)return

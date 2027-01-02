@@ -1,6 +1,6 @@
 // Browser AI is optional. Never trigger a model download or a paid request implicitly.
 import { sceneContext, parseLocal, validatePatch } from './project.js'
-import { getCloudDirectorUrl, getCloudIdToken, isCloudMode } from './cloud-auth.js'
+import { getCloudDirectorUrl, getCloudIdToken } from './cloud-auth.js'
 let capability={text:false,image:false,local:false,remainingRequests:null,usedToday:null,dailyLimit:null}
 export async function discover(){
   const result={local:false,text:false,image:false,remainingRequests:null,usedToday:null,dailyLimit:null}
@@ -46,12 +46,15 @@ async function post(payload,signal){
   }
   const r=await fetch(cloudUrl||'./api/director',{method:'POST',headers,body:JSON.stringify(payload),signal})
   if(r.status===401||account&&r.status===403)throw Error(cloudUrl?'Sign in with Google to use the AI Director.':'Your session changed. Reopen the studio to sign in.')
-  if(r.status===429)throw Error(cloudUrl?'Daily limit reached (20 requests per day). You can keep editing manually.':'The generation limit has been reached. You can keep editing manually.')
-  if(!r.ok)throw Error('The generation service could not finish. Your scene is unchanged.')
-  const data=await r.json()
-  if(isCloudMode()&&Number.isFinite(data.remainingRequests)){
-    capability={...capability,remainingRequests:data.remainingRequests,usedToday:data.usedToday,dailyLimit:data.dailyLimit,text:data.remainingRequests>0}
+  const data=r.ok?await r.json():await r.json().catch(()=>null)
+  if(cloudUrl&&Number.isFinite(data?.remainingRequests)){
+    const left=data.remainingRequests,limit=data.dailyLimit??capability.dailyLimit
+    capability={...capability,remainingRequests:left,dailyLimit:limit,text:left>0,
+      usedToday:data.usedToday??(Number.isFinite(limit)?limit-left:capability.usedToday)}
   }
+  if(r.status===429)throw Error(cloudUrl&&data?.remainingRequests===0?
+    'Daily limit reached. You can keep editing manually.':'AI rate limit reached. Retry later or keep editing manually.')
+  if(!r.ok)throw Error('The generation service could not finish. Your scene is unchanged.')
   return data
 }
 export async function generateImage(prompt,ratio,signal,meter=()=>{}){
@@ -152,7 +155,9 @@ export async function turn(payload,signal,record){
     if(result.error){
       console.warn('Director invalid_response:',result.detail,result.finishReason)
       const tag=typeof result.detail==='string'?result.detail:result.finishReason==='length'?'truncated':''
-      throw Error('The model sent an incomplete response'+(tag?' ['+tag+']':'')+'. Your draft is intact.')
+      const error=Error('The model sent an incomplete response'+(tag?' ['+tag+']':'')+'. Your draft is intact.')
+      if(result.error==='invalid_response')error.repair=tag||'invalid_response'
+      throw error
     }
     return cleanResult(result.answer,input)
   }

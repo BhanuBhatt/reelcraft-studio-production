@@ -57,14 +57,11 @@ export function createCreativeAPI(env,request=fetch,{useMemoryLimit=true}={}){
       let parsed
       try{parsed=JSON.parse(response.choices[0].message.content)}
       catch{throw Object.assign(Error('Invalid JSON'),{detail:'json_parse'})}
-      const answer=cleanResult(parsed,input)
-      // Parse the same function body the player expects. Never run model code on the server.
-      if(code)for(const clip of answer.clips){
-        if(clip.js){
-          try{compileFunction(clip.js,['root','tl','gsap','D','accent'])}
-          catch{throw Object.assign(Error('Invalid JS'),{detail:'js_syntax'})}
-        }
-      }
+      // Parse each proposed function body without executing it on the server.
+      const answer=cleanResult(parsed,input,js=>{
+        try{compileFunction(js,['root','tl','gsap','D','accent'])}
+        catch{throw Object.assign(Error('Invalid JS'),{detail:'js_syntax'})}
+      })
       return {answer,meter}
     }
     catch(err){
